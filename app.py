@@ -200,6 +200,43 @@ def number(data, key, low=-180, high=180):
     return value
 
 
+NEVER = float('-inf')
+AUTONOMOUS_PROJECT = 'Uso Contínuo (IA · Automático)'
+
+# Consentimento explícito da primeira execução. Nada roda sozinho (inicialização com o sistema,
+# acompanhamento contínuo ou câmera em segundo plano) antes de a pessoa responder a esta tela.
+CONSENT_VERSION = 1
+CONSENT_KEYS = ('startup', 'continuous', 'camera')
+CONSENT_DEFAULTS = dict(startup=True, continuous=True, camera=False)
+
+# Leituras de /api/ que não exigem token: a extensão do navegador e o "acorda" da segunda instância.
+PUBLIC_GET_PATHS = ('/api/extension/policy', '/api/widget_ping')
+
+
+def load_or_create_token(db_path):
+    """Token local estável entre reinícios, guardado ao lado do banco (pasta privada do usuário).
+
+    Fica fora da tabela settings para nunca sair em backups exportados.
+    """
+    if str(db_path) == ':memory:':
+        return secrets.token_urlsafe(32)
+    token_file = Path(str(db_path) + '.token')
+    try:
+        saved = token_file.read_text(encoding='utf-8').strip()
+        if re.fullmatch(r'[A-Za-z0-9_-]{32,128}', saved):
+            return saved
+    except OSError:
+        pass
+    token = secrets.token_urlsafe(32)
+    try:
+        token_file.write_text(token, encoding='utf-8')
+        if os.name != 'nt':
+            os.chmod(token_file, 0o600)
+    except OSError:
+        pass
+    return token
+
+
 def create_monitor():
     if os.name == 'nt':
         return WindowsMonitor()
@@ -264,7 +301,7 @@ class Store:
         self.active = None
         self.paused = False
         self.camera = {}
-        self.token = secrets.token_urlsafe(32)
+        self.token = load_or_create_token(path)
         self.monitor = create_monitor()
         self.live = normalize_live_snapshot(self.monitor.snapshot())
         self.previous = self.live.copy()
@@ -272,11 +309,13 @@ class Store:
         self.report_cache = None
         self.streak = dict(role='neutral', app='', title='', seconds=0.0, last_work_app='', last_work_title='', last_work_seconds=0.0, object_seconds=0.0)
         self.coaching = None
-        self.coaching_cooldown = 0.0
-        self.flow_cooldown = 0.0
-        self.last_native_notify = 0.0
+        # Relógio monotônico começa perto de zero logo após ligar o PC (o Compasso inicia com o sistema):
+        # os intervalos começam "nunca disparados" para não silenciar os primeiros minutos do dia.
+        self.coaching_cooldown = NEVER
+        self.flow_cooldown = NEVER
+        self.last_native_notify = NEVER
         self.bg_mentor = dict(
-            last_eval=0.0, last_fired={}, switch_times=[], work_streak_sec=0.0,
+            last_eval=NEVER, last_fired={}, switch_times=[], work_streak_sec=0.0,
             away_sec=0.0, last_app='', pending=None, notify_os=False, phone_down_sec=0.0,
         )
         self.pending_alert_feedback = None
@@ -287,7 +326,8 @@ class Store:
         self.pilot_first_run_ts = float(first_run)
         self.vision_daemon = None
         self.vision_state = dict(
-            enabled=self._load_setting_json('vision_enabled', True),
+            enabled=self._load_setting_json('vision_enabled', False),
+            snooze_until=0.0,
             mesh_only=self._load_setting_json('vision_mesh_only', False),
             manual_smart_pause=False,
             calibration=self._load_setting_json('vision_calibration', None),
@@ -399,10 +439,28 @@ class Store:
             now = time.monotonic()
             vs = self.vision_state
             data = data or {}
+            if 'snooze_minutes' in data:
+                minutes = int(data.get('snooze_minutes') or 0)
+                if not 0 <= minutes <= 24 * 60:
+                    raise ValueError('Pausa da câmera fora do intervalo')
+                vs['snooze_until'] = (now + minutes * 60.0) if minutes else 0.0
+                if minutes:
+                    vs['worker_status'] = 'off'
+                    vs['preview_jpeg'] = b''
+                    self.camera = {}
+                    if self.vision_daemon is not None:
+                        self.vision_daemon.set_enabled(False)
+                elif vs['enabled'] and self.vision_daemon is not None:
+                    self.vision_daemon.set_enabled(True)
             if 'enabled' in data:
                 en = bool(data['enabled'])
                 vs['enabled'] = en
+                vs['snooze_until'] = 0.0
                 self._save_setting_json('vision_enabled', en)
+                rec = self.consent_record()
+                if rec and bool(rec.get('camera')) != en:
+                    rec['camera'] = en
+                    self._save_setting_json('consent', rec)
                 if not en:
                     vs['worker_status'] = 'off'
                     vs['points'] = 0
@@ -452,6 +510,7 @@ class Store:
                 available=available,
                 running=running,
                 enabled=bool(vs['enabled']),
+                snoozed_minutes=max(0, math.ceil((vs['snooze_until'] - now) / 60.0)) if vs['snooze_until'] > now else 0,
                 worker_alive=worker_alive,
                 status=status,
                 error=vs['worker_error'],
@@ -471,7 +530,7 @@ class Store:
         """Pré-configura o Compasso para rodar 100% no piloto automático desde a inicialização."""
         with self.lock:
             self.bg_mentor['notify_os'] = bool(enable_os_notify)
-            if register_startup:
+            if register_startup and self.consent_given('startup'):
                 row = self.db.execute("SELECT value FROM settings WHERE key='startup_bootstrapped'").fetchone()
                 if not row:
                     try:
@@ -486,7 +545,7 @@ class Store:
                     "INSERT INTO sessions(started,project,goal,status,objective,options) VALUES(?,?,0,'active',?,?)",
                     (
                         self.now(),
-                        'Uso Contínuo (IA · Automático)',
+                        AUTONOMOUS_PROJECT,
                         'Acompanhamento contínuo e reeducação cognitiva automática',
                         json.dumps(self.context.validate_options({})),
                     ),
@@ -727,6 +786,7 @@ class Store:
             delta = now - self.last
             self.last = now
             self.live = normalize_live_snapshot(self.monitor.snapshot())
+            self._resume_camera_after_snooze(now)
             counts = {k: max(0, self.live.get(k, 0) - self.previous.get(k, 0)) for k in INPUT_COUNTERS}
             self.previous = self.live.copy()
             if not self.active or self.paused or delta > 3:
@@ -744,6 +804,62 @@ class Store:
             self.camera['blinks'] = 0
             self.db.commit()
             self._update_coaching(now, delta, sample, cam)
+
+    def _resume_camera_after_snooze(self, now):
+        vs = self.vision_state
+        if vs['snooze_until'] and now >= vs['snooze_until']:
+            vs['snooze_until'] = 0.0
+            if vs['enabled'] and self.vision_daemon is not None:
+                vs['worker_status'] = 'starting'
+                self.vision_daemon.set_enabled(True)
+
+    # ------------------------------------------------------------------
+    # Consentimento da primeira execução
+    # ------------------------------------------------------------------
+    def consent_record(self):
+        rec = self._load_setting_json('consent', None)
+        if isinstance(rec, dict) and rec.get('version') == CONSENT_VERSION:
+            return rec
+        return None
+
+    def consent_given(self, key):
+        rec = self.consent_record()
+        return bool(rec and rec.get(key))
+
+    def consent_status(self):
+        rec = self.consent_record()
+        if rec:
+            return dict(needed=False, **{k: bool(rec.get(k)) for k in CONSENT_KEYS}, ts=rec.get('ts'))
+        # Instalações anteriores: a tela aparece uma vez, já marcada como a pessoa usava.
+        suggested = dict(CONSENT_DEFAULTS)
+        if self._load_setting_json('startup_bootstrapped', None) is not None:
+            try:
+                suggested['startup'] = bool(startup_enabled())
+            except Exception:
+                pass
+        if self._load_setting_json('vision_enabled', None) is True:
+            suggested['camera'] = True
+        return dict(needed=True, **suggested, ts=None)
+
+    def apply_consent(self, data):
+        """Grava a escolha e aplica imediatamente. Cada opção é independente."""
+        data = data or {}
+        choice = {k: bool(data.get(k)) for k in CONSENT_KEYS}
+        with self.lock:
+            self._save_setting_json('consent', dict(version=CONSENT_VERSION, ts=self.now(), **choice))
+            try:
+                if bool(startup_enabled()) != choice['startup']:
+                    set_startup(choice['startup'])
+            except Exception:
+                pass
+            self.vision_control({'enabled': choice['camera']})
+            if choice['continuous']:
+                self.ensure_autonomous_session(register_startup=False, enable_os_notify=True)
+            elif self.active and self.db.execute(
+                'SELECT project FROM sessions WHERE id=?', (self.active,)
+            ).fetchone()[0] == AUTONOMOUS_PROJECT:
+                self.action('finish', {})
+            return dict(ok=True, consent=self.consent_status())
 
     def _update_coaching(self, now, delta, sample, cam):
         cat = self.live_category()
@@ -879,7 +995,7 @@ class Store:
             gaze_down = (gd == 'down' and gy is not None and gy > 0.85 and (hp is None or hp > 14.0))
             if steep_down or gaze_down:
                 bm['phone_down_sec'] = bm.get('phone_down_sec', 0.0) + delta
-                if bm['phone_down_sec'] >= 7.0 and (now - bm['last_fired'].get('phone', 0.0)) >= 45.0:
+                if bm['phone_down_sec'] >= 7.0 and (now - bm['last_fired'].get('phone', NEVER)) >= 45.0:
                     bm['phone_down_sec'] = 0.0
                     bm['last_fired']['phone'] = now
                     self._fire_bg_intervention(
@@ -905,7 +1021,7 @@ class Store:
         cooldown_sec = max(8, 15 + offset_min + fading_min) * 60.0
 
         # 1. Retorno após pausa longa (>= 5 min) -> Recuperação Ativa (Roediger & Karpicke, 2006)
-        if role == 'work' and prev_away >= 300.0 and (now - bm['last_fired'].get('recall', 0.0)) >= cooldown_sec:
+        if role == 'work' and prev_away >= 300.0 and (now - bm['last_fired'].get('recall', NEVER)) >= cooldown_sec:
             self._fire_bg_intervention(
                 now,
                 protocol='recall',
@@ -917,7 +1033,7 @@ class Store:
 
         # 2. Fadiga sustentada -> Pausa Restauradora (Albulescu et al., 2022)
         fatigue_sec = max(25, 40 + offset_min + fading_min) * 60.0
-        if role == 'work' and bm['work_streak_sec'] >= fatigue_sec and (now - bm['last_fired'].get('fatigue', 0.0)) >= cooldown_sec:
+        if role == 'work' and bm['work_streak_sec'] >= fatigue_sec and (now - bm['last_fired'].get('fatigue', NEVER)) >= cooldown_sec:
             mins = max(25, round(bm['work_streak_sec'] / 60.0))
             self._fire_bg_intervention(
                 now,
@@ -929,7 +1045,7 @@ class Store:
             return
 
         # 3. Fragmentação / Resíduo de Atenção (Leroy, 2009)
-        if len(bm['switch_times']) >= 18 and (now - bm['last_fired'].get('fragmentation', 0.0)) >= cooldown_sec:
+        if len(bm['switch_times']) >= 18 and (now - bm['last_fired'].get('fragmentation', NEVER)) >= cooldown_sec:
             cnt = len(bm['switch_times'])
             self._fire_bg_intervention(
                 now,
@@ -941,7 +1057,7 @@ class Store:
             return
 
         # 4. Travamento / fuga de trabalho -> distração (Sweller, 1988)
-        if role == 'distraction' and self.streak['seconds'] >= 90.0 and self.streak['last_work_seconds'] >= 120.0 and (now - bm['last_fired'].get('stuck', 0.0)) >= cooldown_sec:
+        if role == 'distraction' and self.streak['seconds'] >= 90.0 and self.streak['last_work_seconds'] >= 120.0 and (now - bm['last_fired'].get('stuck', NEVER)) >= cooldown_sec:
             origin = self.streak['last_work_app'] or 'seu estudo'
             self._fire_bg_intervention(
                 now,
@@ -1430,6 +1546,7 @@ class Store:
                 autonomy=self.report_cache[2].get('autonomy'),
                 window_mode=_WINDOW_STATE['mode'], window_maximized=_WINDOW_STATE['maximized'], tray_notify=_WINDOW_STATE['tray_notify'],
                 startup=startup_enabled(), report=self.report_cache[2], context=self.context.status(),
+                consent=self.consent_status(),
             )
 
     def resume_maintenance(self, checkpoint):
@@ -1530,6 +1647,10 @@ class Store:
                     self.db.execute('UPDATE sessions SET goal=? WHERE id=?', (new_goal, self.active))
             elif action == 'startup':
                 set_startup(bool(data.get('enabled')))
+                rec = self.consent_record()
+                if rec:
+                    rec['startup'] = bool(data.get('enabled'))
+                    self._save_setting_json('consent', rec)
             elif action == 'capture_now':
                 self.context.request_capture(delay=5)
             elif action == 'capture_delete':
@@ -1556,13 +1677,22 @@ def set_startup(enabled):
     return _platform_set_startup(enabled, ROOT, frozen=FROZEN)
 
 
+_RUNTIME = {'token': ''}
+
+
+def panel_url(query):
+    """Endereço do painel com o token local (o painel guarda e tira o token da barra de endereço)."""
+    k = _RUNTIME.get('token') or ''
+    return f'http://127.0.0.1:{PORT}/?{query}' + (f'&k={k}' if k else '')
+
+
 def open_window(startup=False):
-    url = f'http://127.0.0.1:{PORT}/?panel=1&v=4.2.0' if not startup else f'http://127.0.0.1:{PORT}/?v=4.2.0&startup=1'
+    url = panel_url('panel=1&v=4.2.0') if not startup else panel_url('v=4.2.0&startup=1')
     open_app_window(url, DATA_ROOT)
 
 
 def open_default_browser_extension_setup():
-    setup_url = f'http://127.0.0.1:{PORT}/?v=4.2.0&install_extension=1'
+    setup_url = panel_url('v=4.2.0&install_extension=1')
     webbrowser.open(setup_url)
     open_folder(EXTENSION_ROOT)
     return {'ok': True, 'extension_path': str(EXTENSION_ROOT), 'setup_url': setup_url}
@@ -1820,6 +1950,12 @@ class Handler(SimpleHTTPRequestHandler):
     def valid_host(self):
         return self.headers.get('Host') in (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
 
+    def valid_token(self):
+        """Token pelo cabeçalho (fetch) ou por ?k= (imagens e downloads, que não enviam cabeçalhos)."""
+        from urllib.parse import urlparse, parse_qs
+        given = self.headers.get('X-Compasso-Token') or parse_qs(urlparse(self.path).query).get('k', [''])[0]
+        return bool(given) and secrets.compare_digest(str(given), self.server.store.token)
+
     def respond(self, data, status=200):
         body = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(status)
@@ -1853,6 +1989,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if not self.valid_host():
             return self.respond({'error': 'Host inválido'}, 403)
+        api_path = self.path.split('?', 1)[0]
+        if api_path.startswith('/api/') and api_path not in PUBLIC_GET_PATHS and not self.valid_token():
+            return self.respond({'error': 'Abra o Compasso pelo atalho ou pelo ícone da bandeja.'}, 401)
         if self.path == '/api/extension/policy':
             if not self.extension_origin():
                 return self.respond({'error': 'Disponível apenas à extensão do navegador'}, 403)
@@ -1867,7 +2006,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path.startswith('/api/capture/'):
             try:
-                file = self.server.store.context.image_path(self.path.removeprefix('/api/capture/'))
+                file = self.server.store.context.image_path(api_path.removeprefix('/api/capture/'))
                 body = file.read_bytes()
                 self.send_response(200)
                 self.send_header('Content-Type', 'image/png')
@@ -1913,7 +2052,7 @@ class Handler(SimpleHTTPRequestHandler):
                     evolution=self.server.store.longitudinal_summary(days=days),
                     autonomy=self.server.store.autonomy_profile(),
                 ))
-        if self.path == '/api/pilot_export':
+        if api_path == '/api/pilot_export':
             body = json.dumps(self.server.store.pilot_export_payload(), ensure_ascii=False, indent=2).encode('utf-8')
             self.send_response(200)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -1923,7 +2062,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path == '/api/backup':
+        if api_path == '/api/backup':
             with self.server.store.lock:
                 return self.respond({
                     'format': 'compasso-backup-v1', 'exported': Store.now(),
@@ -1959,7 +2098,7 @@ class Handler(SimpleHTTPRequestHandler):
         origin = self.headers.get('Origin')
         if not self.valid_host() or (origin and origin not in (f'http://127.0.0.1:{PORT}', f'http://localhost:{PORT}')):
             return self.respond({'error': 'Origem inválida'}, 403)
-        if self.headers.get('X-Compasso-Token') != self.server.store.token:
+        if not secrets.compare_digest(str(self.headers.get('X-Compasso-Token') or ''), self.server.store.token):
             return self.respond({'error': 'Token inválido'}, 403)
         try:
             action = self.path.removeprefix('/api/')
@@ -1978,6 +2117,8 @@ class Handler(SimpleHTTPRequestHandler):
                 result = self.server.store.vision_worker_ping(data)
             elif action == 'vision_control':
                 result = self.server.store.vision_control(data)
+            elif action == 'consent':
+                result = self.server.store.apply_consent(data)
             elif action == 'vision_calibration':
                 result = self.server.store.vision_set_calibration(data)
             elif action == 'tray_ack':
@@ -2171,6 +2312,7 @@ def main():
             open_window(False)
         return
     server.store = Store(os.environ.get('COMPASSO_DB', str(DATA_ROOT / 'compasso.sqlite3')))
+    _RUNTIME['token'] = server.store.token
     server.desktop_widget = None
     server.vision_daemon = None
     checkpoint = DATA_ROOT / 'maintenance-resume.json'
@@ -2180,8 +2322,9 @@ def main():
         except (ValueError, KeyError, TypeError):
             pass
         checkpoint.unlink(missing_ok=True)
-    if not args.no_autostart:
-        server.store.ensure_autonomous_session(register_startup=True, enable_os_notify=True)
+    consent = server.store.consent_status()
+    if not args.no_autostart and server.store.consent_given('continuous'):
+        server.store.ensure_autonomous_session(register_startup=False, enable_os_notify=True)
 
     # Daemon contínuo de visão local: mantém a webcam mapeando em 2º plano mesmo com o Painel fechado
     if not args.no_vision_daemon and not os.environ.get('COMPASSO_NO_VISION_DAEMON'):
@@ -2190,7 +2333,7 @@ def main():
             vd = VisionDaemon(port=PORT, token=server.store.token, data_root=DATA_ROOT)
             server.vision_daemon = vd
             server.store.vision_daemon = vd
-            if vd.available and server.store.vision_state.get('enabled', True):
+            if vd.available and server.store.consent_given('camera') and server.store.vision_state.get('enabled'):
                 threading.Timer(0.9, vd.start).start()
         except Exception:
             server.vision_daemon = None
@@ -2229,7 +2372,10 @@ def main():
     should_open_browser = (not args.no_open) and (
         args.open if has_win_desktop_widget else (args.open or args.startup or FROZEN)
     )
-    if should_open_browser:
+    if consent['needed'] and not args.no_open:
+        # Primeira execução (ou atualização): abre o painel para a tela de permissões.
+        threading.Timer(0.7, lambda: open_window(False)).start()
+    elif should_open_browser:
         threading.Timer(0.7, lambda: open_window(args.startup and not args.open)).start()
     if sys.stdout is not None:
         print(f'Compasso ({get_os_label()}) em http://127.0.0.1:{PORT}', flush=True)

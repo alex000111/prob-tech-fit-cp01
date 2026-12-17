@@ -83,7 +83,7 @@ window.renderCompassoContext=()=>{
    card.innerHTML=`<div class="capture-heading"><span>${esc(time)} · ${esc(capture.app)} · sessão ${capture.session_id}</span><small>${esc(status)}</small></div><p class="tiny muted">${esc(capture.title)}</p>`;
    if(capture.available){
     const preview=document.createElement('button');preview.className='capture-thumbnail';preview.title='Ampliar captura local';
-    const image=document.createElement('img');image.src='/api/capture/'+capture.id;image.alt='Captura autorizada da janela';image.loading='lazy';preview.append(image);
+    const image=document.createElement('img');image.src=window.compassoAuthUrl('/api/capture/'+encodeURIComponent(capture.id));image.alt='Captura autorizada da janela';image.loading='lazy';preview.append(image);
     preview.onclick=()=>{$('capturePreviewImage').src=image.src;$('capturePreview').showModal();};card.append(preview);
     if(capture.status==='ready'){
      const controls=document.createElement('div');controls.className='capture-controls';

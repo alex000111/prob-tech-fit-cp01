@@ -2329,11 +2329,13 @@ async function tryJarvisAutonomousBoot() {
   setTimeout(() => applyTabBlock(dom), 350);
  }
  if (jarvisBooted) return;
+ // Nada automático antes da tela de permissões; depois, só o que a pessoa autorizou.
+ const consent = state.consent || {};
+ if (consent.needed) return;
  jarvisBooted = true;
  if (!$('aiAutopilot')?.checked) return;
  try {
-  if (!state.startup) api('startup', { enabled: true }).catch(() => {});
-  if (!state.active) {
+  if (consent.continuous && !state.active) {
    const proj = $('project')?.value || 'Uso Contínuo (IA · Automático)';
    try {
     await api('start', { project: proj, goal: 0, ...(window.contextStartOptions?.() || {}) });
@@ -2347,7 +2349,7 @@ async function tryJarvisAutonomousBoot() {
    }
    if (state?.active?.goal === 0 && $('goal')) { $('goal').value = 'continuous'; if ($('customGoalField')) $('customGoalField').hidden = true; }
   }
-  if (!isDaemonVisionAvailable() && !cameraOn && !cameraStarting && $('cameraAuto')?.checked) {
+  if (consent.camera && !isDaemonVisionAvailable() && !cameraOn && !cameraStarting && $('cameraAuto')?.checked) {
    startCamera(false).then(() => {
     if (!isDaemonVisionAvailable() && !cameraOn && !cameraManual && bootCamRetries < 3) {
      bootCamRetries++;

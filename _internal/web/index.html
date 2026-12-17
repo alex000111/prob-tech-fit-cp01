@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#1b2a29">
 <title>Compasso 4.2 Pro</title>
 <script>try{var _q=new URLSearchParams(location.search),_u=Boolean(localStorage.getItem('compasso.authUser')),_w=!_q.has('panel')&&(_q.has('startup')||(_u&&JSON.parse(localStorage.getItem('compasso.widgetOnStartup')??'true')));document.title=_q.has('panel')?'Compasso \u2022 Painel':(_w?'Compasso \u2022 Widget':'Compasso \u2022 Login');}catch(_){}</script>
+<script src="./auth.js"></script>
 <link rel="icon" type="image/svg+xml" href="./brand.svg">
 <link rel="stylesheet" href="./fontes.css">
 <link rel="stylesheet" href="./style.css">
@@ -32,6 +33,7 @@
 <script defer src="science-mentor.js"></script>
 <script defer src="pilot-feedback.js"></script>
 <script defer src="compasso-atmosphere.js"></script>
+<script defer src="consent.js"></script>
 </head>
 <body class="auth-active" data-scene="0">
 <div class="atmosphere" id="atm" aria-hidden="true">
@@ -349,7 +351,7 @@
         <div class="progress"><i id="progress"></i></div>
         <div class="timer-meta-row">
           <label class="camera-auto"><input id="aiAutopilot" type="checkbox" checked> Auto-Piloto IA</label>
-          <label class="camera-auto"><input id="cameraAuto" type="checkbox" checked> Câmera automática</label>
+          <label class="camera-auto"><input id="cameraAuto" type="checkbox"> Câmera automática</label>
           <label class="camera-auto" title="Silencia e adia avisos do Mentor durante aulas ao vivo, reuniões ou apresentações"><input id="smartPauseManual" type="checkbox"> Modo Aula / Reunião</label>
         </div>
         <div id="postSessionReflectBar" class="post-reflect-bar" hidden>
@@ -845,6 +847,7 @@
     <div class="footer-checks">
       <label><input type="checkbox" id="startup" checked> <span id="startupLabel">Iniciar com o sistema</span></label>
       <label><input type="checkbox" id="widgetOnStartup" checked> Gerar widget flutuante ao iniciar</label>
+      <button type="button" class="compact" id="reviewConsent">Revisar permissões</button>
     </div>
     <div class="footer-right">
       <label class="mov">
@@ -876,6 +879,19 @@
 <dialog id="extensionDialog"><h2>Extensão do navegador</h2><ol><li>Abra as extensões do navegador em modo desenvolvedor.</li><li>Clique em “Carregar sem compactação” e selecione a pasta abaixo.</li></ol><div class="actions st-actions"><button id="showExtensionFolder">Abrir pasta</button><button id="closeExtensionGuide" class="primary">Fechar</button></div></dialog>
 
 <dialog id="capturePreview"><h2>Captura</h2><img id="capturePreviewImage" alt="Captura"><button id="closeCapturePreview">Fechar</button></dialog>
+
+<dialog id="consentDialog" class="consent-dialog" aria-labelledby="consentTitle">
+ <form id="consentForm" method="dialog">
+  <img src="brand.svg" class="startup-logo" alt="">
+  <h2 id="consentTitle">Antes de começar</h2>
+  <p class="consent-intro">O Compasso aprende com o seu uso do dia a dia para sugerir pausas e mostrar seu ritmo. Tudo fica neste computador. Escolha o que ele pode fazer — dá para mudar depois em <b>Revisar permissões</b>.</p>
+  <label class="consent-option"><input id="consent_startup" type="checkbox"><span><b>Iniciar junto com o computador</b><small>Abre sozinho quando você entra no Windows ou no macOS.</small></span></label>
+  <label class="consent-option"><input id="consent_continuous" type="checkbox"><span><b>Acompanhar o uso continuamente</b><small>Registra aplicativos, títulos de janela, tempo e contagens de teclado e mouse. Nunca o texto digitado.</small></span></label>
+  <label class="consent-option"><input id="consent_camera" type="checkbox"><span><b>Usar a câmera em segundo plano</b><small>Fica ligada mesmo com o painel fechado (a luz da webcam acende). Guarda só medidas como direção do olhar e postura, nunca vídeo ou foto. Pode ser pausada pela bandeja.</small></span></label>
+  <p id="consentError" class="consent-error" role="alert" hidden></p>
+  <div class="actions st-actions"><button type="button" id="consentCancel" hidden>Cancelar</button><button class="primary" id="consentSave" type="submit">Começar</button></div>
+ </form>
+</dialog>
 
 <dialog id="startupDialog"><img src="brand.svg" class="startup-logo" alt=""><h2>Observação contínua</h2><label class="field-label">Atividade <select id="startupProject"></select></label><label class="field-label">Modo <select id="startupDuration"><option value="continuous" selected>Automático IA (Contínuo)</option><option value="25">25 min</option><option value="50">50 min</option><option value="90">90 min</option><option value="custom">Outro</option></select></label><label id="startupCustomField" class="field-label" hidden>Minutos <input id="startupCustom" type="number" min="1" max="1440" value="35"></label><label class="option-toggle"><input id="startupCamera" type="checkbox" checked><span>Ativar câmera</span></label><label class="option-toggle"><input id="showStartupPrompt" type="checkbox" checked><span>Mostrar ao iniciar</span></label><div class="actions st-actions"><button id="startupLater">Depois</button><button class="primary" id="startupBegin">Iniciar</button></div></dialog>
 

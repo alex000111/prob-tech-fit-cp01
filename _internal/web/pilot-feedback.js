@@ -239,7 +239,7 @@
 
     $('exportPilotBtn')?.addEventListener('click', () => {
       const a = document.createElement('a');
-      a.href = '/api/pilot_export';
+      a.href = window.compassoAuthUrl('/api/pilot_export');
       a.download = 'compasso-piloto-feedback.json';
       document.body.append(a);
       a.click();
