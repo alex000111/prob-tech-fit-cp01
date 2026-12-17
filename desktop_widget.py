@@ -19,7 +19,7 @@ import time
 import tkinter as tk
 
 from alba_tk import AlbaFigure, state_for
-from platform_runtime import open_app_window
+from platform_runtime import open_app_window, send_native_notification
 
 WIN_W = 296
 WIN_H = 296
@@ -149,6 +149,7 @@ class _Win32TrayIcon:
     CMD_PILOT_SURVEY = 1009
     CMD_TOGGLE_CAMERA = 1010
     CMD_SNOOZE_CAMERA = 1011
+    CMD_TEST_ALBA = 1012
 
     def __init__(self, icon_path, on_action):
         self.icon_path = Path(icon_path) if icon_path else None
@@ -204,6 +205,7 @@ class _Win32TrayIcon:
                 (self.CMD_OPEN_VOICE, 'Voz & Diálogo'),
                 (self.CMD_OPEN_REPORT, 'Desempenho & Relatório'),
                 (self.CMD_PILOT_SURVEY, '★ Avaliar piloto (1 hora)'),
+                (self.CMD_TEST_ALBA, 'Testar recado da Alba'),
                 (0, None),
                 (self.CMD_TOP_RIGHT, 'Reposicionar no canto superior direito'),
                 (self.CMD_TOGGLE_PAUSE, 'Pausar / Retomar Monitoramento'),
@@ -334,6 +336,7 @@ class _Win32TrayIcon:
             self.CMD_TOP_RIGHT: 'reset_top_right',
             self.CMD_TOGGLE_PAUSE: 'toggle_pause',
             self.CMD_PILOT_SURVEY: 'open_pilot_survey',
+            self.CMD_TEST_ALBA: 'test_alba',
             self.CMD_TOGGLE_CAMERA: 'toggle_camera',
             self.CMD_SNOOZE_CAMERA: 'snooze_camera',
             self.CMD_QUIT: 'quit',
@@ -447,6 +450,11 @@ class DesktopClockWidget:
         elif action == 'toggle_hands':
             self.hands_session = not self.hands_session
             self._redraw_clock()
+        elif action == 'test_alba':
+            # Sempre pelo aviso do Windows, para conferir remetente e carinha da Alba
+            self._cheer_until = time.monotonic() + 4.0
+            send_native_notification('Alba · Oi! Sou eu, a Alba 👋',
+                                     'É assim que eu vou falar com você, mesmo com o navegador aberto.')
         elif action == 'toggle_style':
             self.style = 'clock' if self.style == 'alba' else 'alba'
             try:
@@ -703,6 +711,7 @@ class DesktopClockWidget:
         self._ctx_menu.add_command(label='★ Avaliar piloto (1 hora)', command=lambda: self._handle_action('open_pilot_survey'))
         self._ctx_menu.add_separator()
         self._ctx_menu.add_command(label='Trocar Alba / Relógio', command=lambda: self._handle_action('toggle_style'))
+        self._ctx_menu.add_command(label='Testar recado da Alba', command=lambda: self._handle_action('test_alba'))
         self._ctx_menu.add_command(label='Alternar Hora Local / Sessão', command=lambda: self._handle_action('toggle_hands'))
         self._ctx_menu.add_command(label='Ligar / Desligar Câmera Contínua', command=lambda: self._handle_action('toggle_camera'))
         self._ctx_menu.add_command(label='Reposicionar no canto superior direito', command=lambda: self._handle_action('reset_top_right'))
@@ -1538,10 +1547,33 @@ class DesktopClockWidget:
             self._cheer_until = time.monotonic() + 6.0
         message = co.get('message') or ''
         title = co.get('title') or 'Alba · Compasso'
-        # Notificação do Windows: aparece por cima do navegador e fica na central de notificações.
-        # Onde não há notificação nativa (macOS/Linux neste widget), a Alba fala num balão.
-        if not self.show_balloon(title, message) and self.style == 'alba':
-            self._alba_say(message or title, mood='cheer' if kind == 'praise' else 'worried')
+        mood = 'cheer' if kind == 'praise' else 'worried'
+        # Área de trabalho à vista: a Alba fala no balão ao lado dela.
+        # Com outra janela na frente (navegador, editor): aviso do Windows com a Alba como remetente.
+        if self.style == 'alba' and self._desktop_in_view():
+            self._alba_say(message or title, mood=mood)
+        elif not send_native_notification(title, message) and self.style == 'alba':
+            self._alba_say(message or title, mood=mood)
+
+    def _desktop_in_view(self):
+        """True quando a janela da frente é a área de trabalho, a barra de tarefas ou o próprio Compasso."""
+        if os.name != 'nt':
+            return True
+        try:
+            u = C.WinDLL('user32')
+            u.GetForegroundWindow.restype = W.HWND
+            hwnd = u.GetForegroundWindow()
+            if not hwnd:
+                return True
+            buf = C.create_unicode_buffer(64)
+            u.GetClassNameW(hwnd, buf, 64)
+            if buf.value in ('Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd'):
+                return True
+            pid = W.DWORD(0)
+            u.GetWindowThreadProcessId(hwnd, C.byref(pid))
+            return pid.value == os.getpid()
+        except Exception:
+            return False
 
     def _tick(self):
         if self._closing or not self.root:

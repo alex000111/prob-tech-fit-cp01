@@ -35,6 +35,7 @@ from platform_runtime import (
     open_app_window,
     open_folder,
     register_windows_notifier,
+    configure_alba_notifications,
     resolve_web_root,
     send_native_notification,
     set_startup as _platform_set_startup,
@@ -2408,6 +2409,8 @@ def main():
             )
             server.desktop_widget = widget
             register_windows_notifier(widget.show_balloon)
+            # Avisos do Windows saem como a Alba (remetente e carinha)
+            configure_alba_notifications(WEB_ROOT / 'alba-notificacao.png')
             has_win_desktop_widget = True
         except Exception:
             widget = None

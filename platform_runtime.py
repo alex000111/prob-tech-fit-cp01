@@ -651,6 +651,94 @@ def launch_protected_browser(extension_root, site_url):
 
 _WINDOWS_BALLOON_HANDLER = None
 
+# ---------------------------------------------------------------------------
+# Notificação do Windows na voz da Alba (toast nativo com remetente "Alba")
+# ---------------------------------------------------------------------------
+ALBA_AUMID = 'Compasso.Alba'
+_ALBA_ICON = {'path': None, 'registered': False}
+
+
+def configure_alba_notifications(icon_path):
+    """Guarda a imagem da Alba usada como remetente e na carinha do aviso."""
+    _ALBA_ICON['path'] = str(icon_path) if icon_path else None
+    _ALBA_ICON['registered'] = False
+
+
+def _register_alba_sender():
+    """Registra 'Alba · Compasso' como remetente de notificações (só na conta atual, sem admin)."""
+    if _ALBA_ICON['registered'] or os.name != 'nt':
+        return
+    import winreg
+    key = winreg.CreateKey(winreg.HKEY_CURRENT_USER, 'Software\\Classes\\AppUserModelId\\' + ALBA_AUMID)
+    try:
+        winreg.SetValueEx(key, 'DisplayName', 0, winreg.REG_EXPAND_SZ, 'Alba · Compasso')
+        if _ALBA_ICON['path']:
+            winreg.SetValueEx(key, 'IconUri', 0, winreg.REG_EXPAND_SZ, _ALBA_ICON['path'])
+        winreg.SetValueEx(key, 'IconBackgroundColor', 0, winreg.REG_SZ, 'FFFBF1E3')
+    finally:
+        winreg.CloseKey(key)
+    _ALBA_ICON['registered'] = True
+
+
+def build_alba_toast_xml(title, message, icon_path=None):
+    from xml.sax.saxutils import escape
+    q = {'"': '&quot;'}
+    image = ''
+    if icon_path:
+        image = f'<image placement="appLogoOverride" hint-crop="circle" src="{escape(Path(icon_path).as_uri(), q)}"/>'
+    head = f'<text>{escape(title)}</text>' if title else ''
+    return (
+        '<toast launch="compasso-alba"><visual><binding template="ToastGeneric">'
+        f'{head}<text>{escape(message)}</text>{image}'
+        '</binding></visual><audio src="ms-winsoundevent:Notification.Default"/></toast>'
+    )
+
+
+def build_alba_toast_script(xml):
+    xml_ps = xml.replace("'", "''")
+    return (
+        "$ErrorActionPreference='Stop';"
+        "[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime];"
+        "[void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType=WindowsRuntime];"
+        "$x = New-Object Windows.Data.Xml.Dom.XmlDocument;"
+        f"$x.LoadXml('{xml_ps}');"
+        "$t = [Windows.UI.Notifications.ToastNotification]::new($x);"
+        f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{ALBA_AUMID}').Show($t)"
+    )
+
+
+def send_alba_toast(title, message, on_fail=None):
+    """Envia o aviso do Windows como a Alba. Roda em segundo plano; se falhar, chama on_fail()."""
+    if os.name != 'nt':
+        return False
+    import base64
+
+    def worker():
+        ok = False
+        try:
+            _register_alba_sender()
+            xml = build_alba_toast_xml(title, message, _ALBA_ICON['path'])
+            encoded = base64.b64encode(build_alba_toast_script(xml).encode('utf-16-le')).decode('ascii')
+            exe = shutil.which('powershell') or os.path.join(
+                os.environ.get('SystemRoot', 'C:\\Windows'), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+            proc = subprocess.run(
+                [exe, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+                 '-EncodedCommand', encoded],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=20, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000),
+            )
+            ok = proc.returncode == 0
+        except Exception:
+            ok = False
+        if not ok and callable(on_fail):
+            try:
+                on_fail()
+            except Exception:
+                pass
+
+    threading.Thread(target=worker, daemon=True, name='CompassoAlbaToast').start()
+    return True
+
 
 def register_windows_notifier(handler):
     global _WINDOWS_BALLOON_HANDLER
@@ -675,13 +763,18 @@ def send_native_notification(title, message, subtitle='Compasso Cognitivo'):
             ])
             return True
         if os.name == 'nt':
-            if callable(_WINDOWS_BALLOON_HANDLER):
-                try:
-                    if _WINDOWS_BALLOON_HANDLER(t, m):
-                        return True
-                except Exception:
-                    pass
-            return False
+            def balloon():
+                if callable(_WINDOWS_BALLOON_HANDLER):
+                    return bool(_WINDOWS_BALLOON_HANDLER(t, m))
+                return False
+            # 1º o aviso com a Alba como remetente; se o Windows recusar, o balão da bandeja
+            alba_title = t[len('Alba · '):] if t.startswith('Alba · ') else t
+            if send_alba_toast(alba_title, m, on_fail=balloon):
+                return True
+            try:
+                return balloon()
+            except Exception:
+                return False
         ns = shutil.which('notify-send')
         if ns:
             _spawn_detached([ns, t, m])
