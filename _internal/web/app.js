@@ -1057,6 +1057,7 @@ function syncDaemonVisionUi(){
  const statusText=(vd.meeting_paused&&vd.enabled)?'Pausada (aula/reunião)'
   :!vd.enabled?'Câmera desligada'
   :vd.status==='tracking'?'2º plano contínuo · ativo'
+  :(vd.error&&vd.status!=='tracking')?vd.error.slice(0,90)
   :vd.status==='searching'?'2º plano · procurando rosto'
   :vd.status==='error'?(vd.error?`Câmera: ${vd.error.slice(0,46)}`:'Câmera indisponível')
   :'Iniciando câmera contínua…';

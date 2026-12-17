@@ -55,6 +55,104 @@
     let lastMetrics = {};
     let lastRaw = null;
 
+    // ---- Escolha da webcam: evita a câmera infravermelha do Windows Hello e imagem preta ----
+    const DEVICE_KEY = 'compasso.visionDeviceId';
+    const IR_RE = /\b(ir|infra|infrared|infravermelh|hello|depth|profundidade)\b/i;
+    const darkCanvas = document.createElement('canvas');
+    darkCanvas.width = 32; darkCanvas.height = 18;
+    const darkCtx = darkCanvas.getContext('2d', { willReadFrequently: true });
+    let darkStreak = 0;
+    let lastDarkCheck = 0;
+    let triedDevices = new Set();
+    let switchingDevice = false;
+
+    function savedDeviceId() {
+      try { return localStorage.getItem(DEVICE_KEY) || ''; } catch (_) { return ''; }
+    }
+    function saveDeviceId(id) {
+      try { if (id) localStorage.setItem(DEVICE_KEY, id); } catch (_) {}
+    }
+    function currentDeviceId() {
+      const track = stream && stream.getVideoTracks()[0];
+      return (track && track.getSettings && track.getSettings().deviceId) || '';
+    }
+    async function videoInputs() {
+      try {
+        const list = await navigator.mediaDevices.enumerateDevices();
+        return list.filter(d => d.kind === 'videoinput');
+      } catch (_) {
+        return [];
+      }
+    }
+    // Brilho médio do quadro atual (0 a 255), num recorte bem pequeno
+    function frameBrightness() {
+      if (!video.videoWidth) return null;
+      try {
+        darkCtx.drawImage(video, 0, 0, darkCanvas.width, darkCanvas.height);
+        const d = darkCtx.getImageData(0, 0, darkCanvas.width, darkCanvas.height).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i + 1] + d[i + 2]) / 3;
+        return sum / (d.length / 4);
+      } catch (_) {
+        return null;
+      }
+    }
+    async function openDevice(deviceId) {
+      const constraints = deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 360 } }
+        : { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' };
+      return navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
+    }
+    // Imagem preta por ~6 s: testa as outras câmeras (pulando as infravermelhas)
+    async function checkDarkAndSwitch() {
+      const nowP = performance.now();
+      if (switchingDevice || !cameraOn || nowP - lastDarkCheck < 2000) return;
+      lastDarkCheck = nowP;
+      const b = frameBrightness();
+      if (b === null) return;
+      darkStreak = b < 12 ? darkStreak + 1 : 0;
+      if (darkStreak === 0) {
+        if (lastError.startsWith('Câmera sem imagem')) lastError = '';
+        saveDeviceId(currentDeviceId());
+        return;
+      }
+      if (darkStreak < 3) return;
+      switchingDevice = true;
+      try {
+        triedDevices.add(currentDeviceId());
+        const inputs = await videoInputs();
+        const candidates = inputs
+          .filter(d => d.deviceId && !triedDevices.has(d.deviceId))
+          .sort((a, b2) => (IR_RE.test(a.label) ? 1 : 0) - (IR_RE.test(b2.label) ? 1 : 0));
+        for (const cand of candidates) {
+          triedDevices.add(cand.deviceId);
+          let next;
+          try { next = await openDevice(cand.deviceId); } catch (_) { continue; }
+          const old = stream;
+          stream = next;
+          video.srcObject = next;
+          try { await video.play(); await waitForVideoReady(); } catch (_) {}
+          await new Promise(r => setTimeout(r, 900));
+          const nb = frameBrightness();
+          if (nb !== null && nb >= 12) {
+            try { old && old.getTracks().forEach(t => t.stop()); } catch (_) {}
+            saveDeviceId(cand.deviceId);
+            darkStreak = 0;
+            lastError = '';
+            return;
+          }
+          try { next.getTracks().forEach(t => t.stop()); } catch (_) {}
+          stream = old;
+          video.srcObject = old;
+          try { await video.play(); } catch (_) {}
+        }
+        lastError = 'Câmera sem imagem: tampa fechada, câmera infravermelha ou em uso por outro app';
+        darkStreak = 0;
+      } finally {
+        switchingDevice = false;
+      }
+    }
+
     const MOOD_LABELS = {
       calm: 'Calmo / Focado',
       happy: 'Feliz / Animado',
@@ -186,15 +284,27 @@
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           throw new Error('navigator.mediaDevices indisponível');
         }
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
-            audio: false,
-          });
-        } catch (e) {
-          if (e && (e.name === 'NotAllowedError' || e.name === 'NotReadableError')) throw e;
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        stream = null;
+        // 1º a câmera que já funcionou; senão a primeira que não seja infravermelha
+        let preferred = savedDeviceId();
+        if (!preferred) {
+          const inputs = await videoInputs();
+          const normal = inputs.find(d => d.deviceId && d.label && !IR_RE.test(d.label));
+          if (normal && inputs.some(d => IR_RE.test(d.label))) preferred = normal.deviceId;
         }
+        if (preferred) {
+          try { stream = await openDevice(preferred); } catch (_) { stream = null; }
+        }
+        if (!stream) {
+          try {
+            stream = await openDevice('');
+          } catch (e) {
+            if (e && (e.name === 'NotAllowedError' || e.name === 'NotReadableError')) throw e;
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          }
+        }
+        darkStreak = 0;
+        triedDevices = new Set();
         if (!enabled || meetingPaused) {
           stopCameraStream(meetingPaused ? 'paused_meeting' : 'off');
           return;
@@ -344,6 +454,7 @@
 
     function onResults(results) {
       if (!cameraOn) return;
+      if (!results || !results.faceLandmarks) checkDarkAndSwitch();
       const vw = video.videoWidth || 640;
       const vh = video.videoHeight || 360;
       let { metrics: data, raw } = CompassoVision.analyze(results, calibrating ? null : calibrated, vh / vw, moodBaseline);
