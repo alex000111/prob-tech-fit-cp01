@@ -970,9 +970,13 @@ class DesktopClockWidget:
                 self._survey_win = None
         if not manual:
             self._survey_auto_opened = True
+            try:
+                self.store.record_pilot_survey({'action': 'shown'})
+            except Exception:
+                pass
 
         win = tk.Toplevel(self.root)
-        win.title('Compasso · Avaliação da Fase de Testes (1h)')
+        win.title('Compasso · Avaliação da Fase de Testes')
         win.configure(bg='#142321')
         win.resizable(False, False)
         try:
@@ -1074,7 +1078,7 @@ class DesktopClockWidget:
 
         def do_snooze():
             try:
-                self.store.record_pilot_survey({'action': 'snooze', 'minutes': 30})
+                self.store.record_pilot_survey({'action': 'snooze'})
             except Exception:
                 pass
             self._survey_auto_opened = False
@@ -1093,7 +1097,7 @@ class DesktopClockWidget:
             relief='flat', bd=0, padx=14, pady=7, cursor='hand2', font=('Segoe UI', 9, 'bold'),
         ).pack(side='left', padx=(0, 8))
         tk.Button(
-            actions, text='Lembrar em 30 min', command=do_snooze,
+            actions, text='Lembrar depois', command=do_snooze,
             bg='#223632', fg=COL_IVORY, activebackground='#2F4A44', activeforeground='#FFFFFF',
             relief='flat', bd=0, padx=10, pady=7, cursor='hand2', font=('Segoe UI', 8.5),
         ).pack(side='left', padx=(0, 6))

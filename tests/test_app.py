@@ -23,7 +23,7 @@ class FakeMonitor:
         self.keys=0;self.title='Documento A';self.window_id='1:aa';self.moves=0;self.distance=0
     def snapshot(self):
         self.keys+=1
-        return dict(app='editor',idle=0,keys=self.keys,clicks=0,scroll=0,hooks=True,
+        return dict(app='editor',idle=getattr(self,'idle',0),keys=self.keys,clicks=0,scroll=0,hooks=True,
                     window_title=self.title,window_id=self.window_id,moves=self.moves,mouse_distance=self.distance,mouse_x=10,mouse_y=20)
 
 class StoreTests(unittest.TestCase):
@@ -429,32 +429,59 @@ class PilotFeedbackTests(unittest.TestCase):
         self.assertEqual(r2['mentor_stats']['helpful'],1)
         self.assertEqual(r2['mentor_stats']['dismissed'],1)
 
-    def test_one_hour_post_install_survey_due_snooze_submit_and_export(self):
+    def test_survey_after_one_hour_of_real_use_and_not_on_every_restart(self):
         t0=self.store.pilot_first_run_ts
-        # Antes de 1 hora: survey_due == False
-        pf_early=self.store.pilot_feedback_status(now_epoch=t0+1800)
+        # Dias depois da instalação, mas sem uso: não pergunta (antes contava o relógio desde a instalação)
+        self.assertFalse(self.store.pilot_feedback_status(now_epoch=t0+5*86400)['survey_due'])
+
+        # 30 min de uso real
+        self.store.action('start',{'project':'Piloto','goal':0})
+        self.store.monitor.idle=0
+        for _ in range(900):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        pf_early=self.store.pilot_feedback_status()
         self.assertFalse(pf_early['survey_due'])
-        self.assertEqual(pf_early['remaining_seconds'],1800)
+        self.assertAlmostEqual(pf_early['remaining_seconds'],1800,delta=5)
 
-        # Apos 1 hora (3600s): survey_due == True
-        pf_due=self.store.pilot_feedback_status(now_epoch=t0+3605)
-        self.assertTrue(pf_due['survey_due'])
-        self.assertEqual(pf_due['remaining_seconds'],0)
+        # PC parado (sem teclado/mouse há 5 min) não conta como uso
+        self.store.monitor.idle=300
+        for _ in range(900):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        self.assertFalse(self.store.pilot_feedback_status()['survey_due'])
 
-        # Snooze por 30 min -> volta a False ate vencer os 30 min
-        sn=self.store.record_pilot_survey({'action':'snooze','minutes':30},now_epoch=t0+3605)
-        self.assertFalse(sn['pilot_feedback']['survey_due'])
-        self.assertTrue(self.store.pilot_feedback_status(now_epoch=t0+3605+1801)['survey_due'])
+        # Mais 30 min de uso: completa 1 hora e a avaliação vence
+        self.store.monitor.idle=0
+        for _ in range(905):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        self.assertTrue(self.store.pilot_feedback_status()['survey_due'])
+
+        # Mostrada uma vez (painel ou relógio): não volta ao reiniciar o app
+        self.store.record_pilot_survey({'action':'shown'})
+        self.assertFalse(self.store.pilot_feedback_status()['survey_due'])
+        restarted=app.Store(self.db_path)
+        try:
+            self.assertFalse(restarted.pilot_feedback_status()['survey_due'])
+        finally:
+            restarted.db.close()
+
+        # "Lembrar depois": só volta depois de mais 1 hora de uso
+        self.store.record_pilot_survey({'action':'snooze'})
+        for _ in range(1500):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        self.assertFalse(self.store.pilot_feedback_status()['survey_due'])
+        for _ in range(305):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        self.assertTrue(self.store.pilot_feedback_status()['survey_due'])
 
         # Validacao de nota invalida
         with self.assertRaises(ValueError):
-            self.store.record_pilot_survey({'action':'submit','rating':6},now_epoch=t0+5500)
+            self.store.record_pilot_survey({'action':'submit','rating':6})
 
         # Submissao completa -> survey_completed == True e survey_due == False (persiste em restart)
         sub=self.store.record_pilot_survey({
             'action':'submit','rating':5,'usefulness':4,'intrusiveness':5,
             'comment':'Alertas de fadiga muito precisos!',
-        },now_epoch=t0+5500)
+        })
         self.assertTrue(sub['pilot_feedback']['survey_completed'])
         self.assertFalse(sub['pilot_feedback']['survey_due'])
         self.assertEqual(sub['pilot_feedback']['latest_survey']['rating'],5)

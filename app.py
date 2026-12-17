@@ -324,6 +324,9 @@ class Store:
             first_run = float(time.time())
             self._save_setting_json('pilot_first_run_ts', first_run)
         self.pilot_first_run_ts = float(first_run)
+        # Avaliação da fase de testes: conta só o tempo de USO real (sessão ativa, sem pausa, PC em uso)
+        self.pilot_usage_seconds = float(self._load_setting_json('pilot_usage_seconds', 0.0) or 0.0)
+        self._pilot_usage_saved = self.pilot_usage_seconds
         self.vision_daemon = None
         self.vision_state = dict(
             enabled=self._load_setting_json('vision_enabled', False),
@@ -599,11 +602,12 @@ class Store:
         now_ep = float(time.time() if now_epoch is None else now_epoch)
         threshold = self.pilot_survey_threshold_seconds()
         with self.lock:
-            elapsed = max(0.0, now_ep - float(self.pilot_first_run_ts or now_ep))
+            elapsed = self.pilot_usage_seconds
             completed = bool(self._load_setting_json('pilot_survey_completed', False))
             dismissed = bool(self._load_setting_json('pilot_survey_dismissed', False))
             snooze_until = float(self._load_setting_json('pilot_survey_snooze_until', 0.0) or 0.0)
-            due = (elapsed >= threshold) and (not completed) and (not dismissed) and (now_ep >= snooze_until)
+            next_at = float(self._load_setting_json('pilot_survey_next_usage', threshold) or threshold)
+            due = (elapsed >= next_at) and (not completed) and (not dismissed)
             fb_rows = [dict(r) for r in self.db.execute(
                 'SELECT id, ts, alert_id, protocol, title, message, accurate, note, source '
                 'FROM alert_feedback ORDER BY id DESC LIMIT 200'
@@ -633,7 +637,9 @@ class Store:
                 elapsed_seconds=round(elapsed, 1),
                 elapsed_minutes=round(elapsed / 60.0, 1),
                 survey_threshold_seconds=threshold,
-                remaining_seconds=max(0, round(threshold - elapsed)),
+                remaining_seconds=max(0, round(next_at - elapsed)),
+                usage_seconds=round(elapsed, 1),
+                next_survey_at_usage=next_at,
                 survey_due=due,
                 survey_completed=completed,
                 survey_dismissed=dismissed,
@@ -707,10 +713,13 @@ class Store:
         now_ep = float(time.time() if now_epoch is None else now_epoch)
         action = str(payload.get('action') or 'submit').strip().lower()
         with self.lock:
-            if action == 'snooze':
-                minutes = max(5, min(180, int(payload.get('minutes') or 30)))
-                self._save_setting_json('pilot_survey_snooze_until', now_ep + minutes * 60.0)
-                return dict(ok=True, action='snooze', pilot_feedback=self.pilot_feedback_status(now_ep))
+            if action in ('snooze', 'shown'):
+                # Mostrada (ou adiada): só volta depois de mais 1 hora de uso real.
+                # Assim fechar no X, reiniciar o PC ou abrir o painel não a faz reaparecer.
+                self._save_setting_json('pilot_usage_seconds', round(self.pilot_usage_seconds, 1))
+                self._pilot_usage_saved = self.pilot_usage_seconds
+                self._save_setting_json('pilot_survey_next_usage', self.pilot_usage_seconds + self.pilot_survey_threshold_seconds())
+                return dict(ok=True, action=action, pilot_feedback=self.pilot_feedback_status(now_ep))
             if action == 'dismiss':
                 self._save_setting_json('pilot_survey_dismissed', True)
                 return dict(ok=True, action='dismiss', pilot_feedback=self.pilot_feedback_status(now_ep))
@@ -731,7 +740,7 @@ class Store:
             intrusiveness = _score('intrusiveness', 4)
             accuracy_perception = _score('accuracy_perception', usefulness)
             comment = clean_monitor_text(payload.get('comment') or '')[:1000]
-            elapsed = max(0.0, now_ep - float(self.pilot_first_run_ts or now_ep))
+            elapsed = self.pilot_usage_seconds
             self.db.execute(
                 'INSERT INTO pilot_survey(ts, first_run_ts, elapsed_seconds, rating, usefulness, '
                 'intrusiveness, accuracy_perception, comment, platform, app_version) '
@@ -791,6 +800,7 @@ class Store:
             self.previous = self.live.copy()
             if not self.active or self.paused or delta > 3:
                 return
+            self._count_pilot_usage(delta)
             cam = self.camera if now - self.camera.get('received', 0) < 4 else {}
             sample = dict(
                 session_id=self.active, ts=self.now(), seconds=delta, app=self.live['app'],
@@ -804,6 +814,16 @@ class Store:
             self.camera['blinks'] = 0
             self.db.commit()
             self._update_coaching(now, delta, sample, cam)
+
+    PILOT_IDLE_LIMIT = 120.0  # segundos sem teclado/mouse: deixa de contar como uso
+
+    def _count_pilot_usage(self, delta):
+        if float(self.live.get('idle') or 0) >= self.PILOT_IDLE_LIMIT:
+            return
+        self.pilot_usage_seconds += delta
+        if self.pilot_usage_seconds - self._pilot_usage_saved >= 60.0:
+            self._save_setting_json('pilot_usage_seconds', round(self.pilot_usage_seconds, 1))
+            self._pilot_usage_saved = self.pilot_usage_seconds
 
     def _resume_camera_after_snooze(self, now):
         vs = self.vision_state
