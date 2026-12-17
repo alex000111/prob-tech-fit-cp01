@@ -413,11 +413,17 @@
   async function notifyNative(title, message, force = false, protocol = '') {
     const bridge = window.__compassoBridge;
     if (!bridge?.api) return;
+    // Notificação do sistema na voz da Alba (curta e informal); detalhes ficam no painel
+    const alba = window.Alba?.nativeText?.(protocol || activeProtocolId, message);
+    if (alba) {
+      title = alba.title;
+      message = alba.text;
+    }
     try {
       await bridge.api('mentor_notify', {
         title,
         message,
-        subtitle: 'Compasso · Mentor Científico',
+        subtitle: 'Alba · Compasso',
         protocol: protocol || activeProtocolId || 'general',
         force,
       });

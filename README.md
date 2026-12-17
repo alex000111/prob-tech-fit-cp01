@@ -20,6 +20,14 @@ Consulte o guia dedicado em [MACOS.md](MACOS.md). Resumo rápido:
 
 O HUD abre em modo aplicativo no Chrome/Edge/Brave (ou no navegador padrão). O servidor atende somente na própria máquina (`127.0.0.1:8765`). Para iniciar apenas o servidor: `python3 app.py --no-open --no-tray`.
 
+## Tela simples e a Alba
+
+O painel abre numa tela simples, com um ponto de foco só: a **Alba**, uma bússola com carinha, o cronômetro com um botão e o dia em 3 números (no foco, distraído e maior sequência). A ponteira da Alba aponta para o norte quando você está no foco e entorta quando você se distrai.
+
+A Alba é a voz única do Compasso. Os avisos do acompanhamento em segundo plano, do Mentor e do piloto automático aparecem no balão dela e nas notificações do sistema como frases curtas e informais. A explicação em linguagem simples e o estudo de referência ficam em **Saiba mais**. Nos alertas, **Fez sentido? 👍 👎** continua alimentando a avaliação da fase de testes.
+
+**Painel completo** (no topo) mostra todas as abas, renomeadas para Agora, Relatório e Dicas; **Modo simples** volta para a tela da Alba. No Relatório, o dia aparece resumido, com os programas onde você mais focou e os que mais tiraram seu foco; **Baixar resumo (PDF)** gera uma página só. Curva de foco, autorreflexão, evolução, aplicativos, janelas e o **PDF completo** ficam em **Ver todos os dados**.
+
 ## Permissões na primeira execução
 
 Na primeira vez que abre (e uma vez depois de atualizar para esta versão), o Compasso mostra a tela **Antes de começar**, com três opções independentes:

@@ -1870,11 +1870,15 @@ function fire(type, p, cooldownMin = 20) {
  if (p.narrative) auto.narrative = p.narrative;
  auto.feed.unshift({ t: new Date(), text: p.feed || p.concept });
  auto.feed = auto.feed.slice(0, 5);
- if (p.notice !== false && p.narrative) autoNotice(p.narrative);
+ // A Alba é a voz única: fala curta e informal; a explicação fica em "Saiba mais".
+ const albaSpoke = window.Alba?.fromAutopilot?.(type, p, p.vars) || false;
+ const albaText = window.Alba?.nativeText?.(type, p.narrative)?.text;
+ const simple = document.body.classList.contains('simple-mode');
+ if (p.notice !== false && p.narrative && !(simple && albaSpoke)) autoNotice(albaText || p.narrative);
  if (p.toast !== false && (p.toastText || p.narrative || p.lesson)) {
-  emitPartnerTipToast(p.tag || 'Parceiro IA', p.toastText || p.narrative || p.lesson);
+  emitPartnerTipToast(albaText ? 'Alba' : (p.tag || 'Parceiro IA'), albaText || p.toastText || p.narrative || p.lesson);
  }
- if (p.speak !== false) speakJarvisText(p.narrative);
+ if (p.speak !== false) speakJarvisText(albaText || p.narrative);
  return true;
 }
 function evaluateInterventions(now, idleSec) {

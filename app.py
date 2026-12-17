@@ -888,8 +888,8 @@ class Store:
             self.coaching_cooldown = now
             self.coaching = dict(
                 id=int(time.time()), kind='support',
-                title='Precisa de ajuda para dar andamento ao seu projeto?',
-                message=f'Notamos que você esteve em "{origin}" por cerca de {work_min} min e migrou para "{st["title"]}". Essa atividade gerou algum bloqueio ou desconforto? Podemos dividir em uma etapa menor de 10 minutos para destravar.',
+                title='Alba · Deu uma desviada?',
+                message=f'Você saiu de "{origin}" depois de uns {work_min} min. Travou? Volta com um passo pequeno de 10 min.',
                 from_context=origin, to_context=st['title'], seconds=round(st['seconds']),
             )
         elif st['object_seconds'] >= 20 and now - self.coaching_cooldown > 180:
@@ -898,8 +898,8 @@ class Store:
             label = cam.get('object_label') or 'celular'
             self.coaching = dict(
                 id=int(time.time()), kind='object_alert',
-                title='Objeto de distração detectado na câmera',
-                message=f'A visão local identificou uso contínuo de {label} durante o bloco de foco. Precisa de uma pausa curta ou quer retomar seu objetivo?',
+                title='Alba · Olha o celular aí',
+                message=f'Parece que o {label} tá roubando a cena. Vira ele pra baixo e volta pro foco?',
                 from_context=st['last_work_title'] or 'Sessão ativa',
                 to_context=f'Objeto ({label})', seconds=20,
             )
@@ -914,8 +914,8 @@ class Store:
             mins = max(5, round(st['seconds'] / 60))
             self.coaching = dict(
                 id=int(time.time()), kind='praise',
-                title='Excelente foco e domínio da atividade!',
-                message=f'Parabéns! Você manteve {mins} minutos de foco contínuo e consistente em "{st["title"]}", demonstrando ótimo ritmo e habilidade.',
+                title='Alba · Mandou bem!',
+                message=f'{mins} min de foco seguidos em "{st["title"]}". Segue assim! 🔥',
                 from_context=st['title'], to_context='', seconds=round(st['seconds']),
             )
         self._evaluate_background_mentor(now, delta, sample, role)
@@ -943,7 +943,7 @@ class Store:
         )
         if bm.get('notify_os') and (now - self.last_native_notify >= 180):
             try:
-                if send_native_notification(title=title, message=message, subtitle='Compasso · Mentor Automático'):
+                if send_native_notification(title=title, message=message, subtitle='Alba · Compasso'):
                     self.last_native_notify = now
             except Exception:
                 pass
@@ -1001,8 +1001,8 @@ class Store:
                     self._fire_bg_intervention(
                         now,
                         protocol='stuck',
-                        title='Compasso · Alerta anti-celular',
-                        message='Olhar abaixo da tela (>7s sem digitar). Segundo Leroy (2009), checar o celular cria Resíduo de Atenção — retome o foco na tela.',
+                        title='Alba · Celular de novo?',
+                        message='Tá olhando pra baixo faz um tempinho. Vira o celular e volta pra tela.',
                         cite='Leroy (2009) · Resíduo de Atenção',
                     )
             else:
@@ -1025,8 +1025,8 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='recall',
-                title='Compasso · Retomada com Recuperação Ativa',
-                message='Bom retorno! Antes de reler tudo, tente lembrar por 45s onde parou (Roediger & Karpicke, 2006).',
+                title='Alba · Voltou!',
+                message='Antes de reler tudo, tenta lembrar em 1 min onde tinha parado.',
                 cite='Roediger & Karpicke (2006) · Dunlosky et al. (2013)',
             )
             return
@@ -1038,8 +1038,8 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='fatigue',
-                title='Compasso · Fadiga elevada detectada',
-                message=f'Você está há ~{mins} min seguidos em foco contínuo. Segundo Albulescu et al. (2022), uma pausa restauradora de 5 min agora evita retrabalho.',
+                title='Alba · Hora de uma pausa',
+                message=f'Já são uns {mins} min direto. Levanta 5 minutinhos que rende mais depois.',
                 cite='Albulescu et al. (2022, PLOS ONE) · Yerkes-Dodson',
             )
             return
@@ -1050,8 +1050,8 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='fragmentation',
-                title='Compasso · Atenção fragmentada',
-                message=f'Foram {cnt} trocas de aplicativo nos últimos 10 min. Segundo Leroy (2009), isso cria Resíduo de Atenção — faça 30s de Estacionamento de Pensamentos.',
+                title='Alba · Muita troca de janela',
+                message=f'{cnt} trocas de aplicativo em 10 min. Escolhe uma coisa só e fecha o resto?',
                 cite='Leroy (2009) · Efeito Zeigarnik',
             )
             return
@@ -1062,8 +1062,8 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='stuck',
-                title='Compasso · Protocolo anti-travamento',
-                message=f'Notamos saída de {origin} para {app_name}. Pela Carga Cognitiva (Sweller, 1988), isolar 1 hipótese em 5 min destrava mais rápido.',
+                title='Alba · Travou?',
+                message=f'Saiu de {origin} para {app_name}. Tenta um passo pequeno de 5 min, costuma destravar.',
                 cite='Sweller (1988) · Zimmerman (2002)',
             )
 
