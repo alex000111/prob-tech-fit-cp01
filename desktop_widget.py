@@ -144,6 +144,8 @@ class _Win32TrayIcon:
     CMD_TOGGLE_PAUSE = 1007
     CMD_QUIT = 1008
     CMD_PILOT_SURVEY = 1009
+    CMD_TOGGLE_CAMERA = 1010
+    CMD_SNOOZE_CAMERA = 1011
 
     def __init__(self, icon_path, on_action):
         self.icon_path = Path(icon_path) if icon_path else None
@@ -202,6 +204,8 @@ class _Win32TrayIcon:
                 (0, None),
                 (self.CMD_TOP_RIGHT, 'Reposicionar no canto superior direito'),
                 (self.CMD_TOGGLE_PAUSE, 'Pausar / Retomar Monitoramento'),
+                (self.CMD_SNOOZE_CAMERA, 'Pausar câmera por 1 hora / Retomar'),
+                (self.CMD_TOGGLE_CAMERA, 'Ligar / Desligar câmera'),
                 (0, None),
                 (self.CMD_QUIT, 'Encerrar Compasso'),
             ]
@@ -280,6 +284,24 @@ class _Win32TrayIcon:
             pass
         self.hwnd = None
 
+    def set_tip(self, text):
+        """Atualiza o texto ao passar o mouse no ícone (mostra se a câmera está ligada)."""
+        if os.name != 'nt' or not self.hwnd:
+            return False
+        try:
+            s = C.WinDLL('shell32')
+            s.Shell_NotifyIconW.argtypes = [W.DWORD, C.POINTER(_NOTIFYICONDATAW)]
+            s.Shell_NotifyIconW.restype = W.BOOL
+            nid = _NOTIFYICONDATAW()
+            nid.cbSize = C.sizeof(_NOTIFYICONDATAW)
+            nid.hWnd = self.hwnd
+            nid.uID = 1
+            nid.uFlags = 0x0004  # NIF_TIP
+            nid.szTip = str(text or 'Compasso')[:127]
+            return bool(s.Shell_NotifyIconW(1, C.byref(nid)))  # NIM_MODIFY
+        except Exception:
+            return False
+
     def show_balloon(self, title, message):
         if os.name != 'nt' or not self.hwnd:
             return False
@@ -309,6 +331,8 @@ class _Win32TrayIcon:
             self.CMD_TOP_RIGHT: 'reset_top_right',
             self.CMD_TOGGLE_PAUSE: 'toggle_pause',
             self.CMD_PILOT_SURVEY: 'open_pilot_survey',
+            self.CMD_TOGGLE_CAMERA: 'toggle_camera',
+            self.CMD_SNOOZE_CAMERA: 'snooze_camera',
             self.CMD_QUIT: 'quit',
         }
         act = mapping.get(cmd)
@@ -376,8 +400,24 @@ class DesktopClockWidget:
             return cmd
 
     def _open_url(self, qs='panel=1'):
-        url = f'http://127.0.0.1:{self.port}/?{qs}'
+        k = getattr(self.store, 'token', '') or ''
+        url = f'http://127.0.0.1:{self.port}/?{qs}' + (f'&k={k}' if k else '')
         threading.Thread(target=lambda: open_app_window(url, self.data_root), daemon=True).start()
+
+    def _update_tray_tip(self, active, paused, cam_en, cam_snooze, cam_meeting):
+        monitor = 'acompanhamento pausado' if (active and paused) else ('acompanhando' if active else 'parado')
+        if not cam_en:
+            cam = 'câmera desligada'
+        elif cam_snooze:
+            cam = f'câmera pausada ({cam_snooze} min)'
+        elif cam_meeting:
+            cam = 'câmera pausada (aula/reunião)'
+        else:
+            cam = 'CÂMERA LIGADA'
+        tip = f'Compasso · {monitor} · {cam}'
+        if tip != getattr(self, '_last_tray_tip', None) and self.tray:
+            if self.tray.set_tip(tip):
+                self._last_tray_tip = tip
 
     def _handle_action(self, action):
         if action == 'open_panel':
@@ -404,8 +444,17 @@ class DesktopClockWidget:
             self._redraw_clock()
         elif action == 'toggle_camera':
             try:
-                cur_en = bool(self.store.vision_state.get('enabled', True))
+                cur_en = bool(self.store.vision_state.get('enabled', False))
                 self.store.vision_control({'enabled': not cur_en})
+            except Exception:
+                pass
+            self._redraw_clock()
+        elif action == 'snooze_camera':
+            try:
+                snoozed = int(self.store.vision_daemon_status().get('snoozed_minutes') or 0)
+                self.store.vision_control({'snooze_minutes': 0 if snoozed else 60})
+                if not snoozed:
+                    self.show_balloon('Câmera pausada', 'A câmera volta sozinha em 1 hora. Para retomar antes, use o menu da bandeja.')
             except Exception:
                 pass
             self._redraw_clock()
@@ -921,9 +970,13 @@ class DesktopClockWidget:
                 self._survey_win = None
         if not manual:
             self._survey_auto_opened = True
+            try:
+                self.store.record_pilot_survey({'action': 'shown'})
+            except Exception:
+                pass
 
         win = tk.Toplevel(self.root)
-        win.title('Compasso · Avaliação da Fase de Testes (1h)')
+        win.title('Compasso · Avaliação da Fase de Testes')
         win.configure(bg='#142321')
         win.resizable(False, False)
         try:
@@ -1025,7 +1078,7 @@ class DesktopClockWidget:
 
         def do_snooze():
             try:
-                self.store.record_pilot_survey({'action': 'snooze', 'minutes': 30})
+                self.store.record_pilot_survey({'action': 'snooze'})
             except Exception:
                 pass
             self._survey_auto_opened = False
@@ -1044,7 +1097,7 @@ class DesktopClockWidget:
             relief='flat', bd=0, padx=14, pady=7, cursor='hand2', font=('Segoe UI', 9, 'bold'),
         ).pack(side='left', padx=(0, 8))
         tk.Button(
-            actions, text='Lembrar em 30 min', command=do_snooze,
+            actions, text='Lembrar depois', command=do_snooze,
             bg='#223632', fg=COL_IVORY, activebackground='#2F4A44', activeforeground='#FFFFFF',
             relief='flat', bd=0, padx=10, pady=7, cursor='hand2', font=('Segoe UI', 8.5),
         ).pack(side='left', padx=(0, 6))
@@ -1186,8 +1239,12 @@ class DesktopClockWidget:
         cam_en = bool(vd_st.get('enabled'))
         cam_alive = bool(vd_st.get('worker_alive')) and vd_st.get('status') in ('tracking', 'searching')
         cam_meeting = bool(vd_st.get('meeting_paused'))
+        cam_snooze = int(vd_st.get('snoozed_minutes') or 0)
+        self._update_tray_tip(active, paused, cam_en, cam_snooze, cam_meeting)
         if hasattr(self, '_cam_btn_txt'):
-            if cam_meeting and cam_en:
+            if cam_snooze and cam_en:
+                self.canvas.itemconfigure(self._cam_btn_txt, text=f'Câm {cam_snooze}m', fill=COL_AMBER)
+            elif cam_meeting and cam_en:
                 self.canvas.itemconfigure(self._cam_btn_txt, text='Câm ⏸', fill=COL_AMBER)
             elif cam_en:
                 self.canvas.itemconfigure(self._cam_btn_txt, text='Câm ●', fill=COL_MINT if cam_alive else COL_GOLD)

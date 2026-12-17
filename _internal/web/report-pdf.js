@@ -893,7 +893,145 @@
     doc.save(`compasso-${analysisOnly ? 'analise' : 'relatorio'}-${r.day || 'hoje'}.pdf`);
   }
 
+  // ---------------------------------------------------------------------------
+  // Resumo de uma página (botão principal do relatório)
+  // ---------------------------------------------------------------------------
+  function drawAlba(doc, cx, cy, r) {
+    doc.setFillColor(...PALETTE.coralSoft);
+    doc.circle(cx, cy, r, 'F');
+    doc.setFillColor(...PALETTE.ivory);
+    doc.circle(cx, cy, r * 0.82, 'F');
+    doc.setFillColor(...PALETTE.coral);
+    doc.triangle(cx, cy - r * 0.68, cx - r * 0.13, cy - r * 0.05, cx + r * 0.13, cy - r * 0.05, 'F');
+    doc.setFillColor(...PALETTE.emerald);
+    doc.ellipse(cx - r * 0.3, cy + r * 0.2, r * 0.08, r * 0.11, 'F');
+    doc.ellipse(cx + r * 0.3, cy + r * 0.2, r * 0.08, r * 0.11, 'F');
+    doc.setDrawColor(...PALETTE.emerald);
+    doc.setLineWidth(r * 0.05);
+    doc.lines([[r * 0.1, r * 0.12, r * 0.26, r * 0.12, r * 0.36, 0]], cx - r * 0.18, cy + r * 0.42);
+  }
+
+  function exportSummary(opts) {
+    const r = opts.report;
+    const sum = opts.summary;
+    if (!r || !sum || !window.jspdf?.jsPDF) return;
+    const fmt = sum.fmt || ((s) => `${Math.round((s || 0) / 60)} min`);
+    const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    drawHeroHeader(doc, {
+      subtitle: 'Resumo do dia',
+      dateBr: fmtDateBr(r.day),
+      totalText: fmt(r.total),
+      scenarioShort: 'Feito com a Alba',
+      user: opts.user && opts.user !== 'você' ? opts.user : '',
+    });
+    let y = 50;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(17);
+    doc.setTextColor(...PALETTE.emerald);
+    doc.text('Seu dia em 3 números', MARGIN_X, y);
+    y += 7;
+
+    const boxes = [
+      { label: 'no foco', value: fmt(sum.focus), color: CAT_STYLE.focus },
+      { label: 'distraído', value: fmt(sum.distraction), color: CAT_STYLE.distraction },
+      { label: 'maior sequência', value: sum.best ? fmt(sum.best) : '-', color: CAT_STYLE.mixed },
+    ];
+    const gap = 6;
+    const w = (CONTENT_W - gap * 2) / 3;
+    boxes.forEach((b, i) => {
+      const x = MARGIN_X + i * (w + gap);
+      doc.setFillColor(...b.color.bg);
+      doc.roundedRect(x, y, w, 30, 3, 3, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(22);
+      doc.setTextColor(...b.color.text);
+      doc.text(clean(b.value), x + 6, y + 15);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(...PALETTE.muted);
+      doc.text(clean(b.label), x + 6, y + 23);
+    });
+    y += 38;
+
+    const shareTotal = sum.focus + sum.distraction;
+    if (shareTotal >= 60) {
+      const fw = CONTENT_W * (sum.focus / shareTotal);
+      doc.setFillColor(...CAT_STYLE.distraction.bar);
+      doc.roundedRect(MARGIN_X, y, CONTENT_W, 4, 2, 2, 'F');
+      if (fw > 0.5) {
+        doc.setFillColor(...CAT_STYLE.focus.bar);
+        doc.roundedRect(MARGIN_X, y, fw, 4, 2, 2, 'F');
+      }
+      y += 12;
+    }
+
+    // Recado da Alba
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11);
+    const textW = CONTENT_W - 34;
+    const sentence = doc.splitTextToSize(clean(sum.sentence), textW);
+    const tip = doc.splitTextToSize(clean(`Pra amanhã: ${sum.tip}`), textW);
+    const boxH = Math.max(30, 12 + (sentence.length + tip.length) * 5.4);
+    doc.setFillColor(...PALETTE.avoidBg);
+    doc.setDrawColor(...PALETTE.avoidBorder);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(MARGIN_X, y, CONTENT_W, boxH, 3, 3, 'FD');
+    drawAlba(doc, MARGIN_X + 15, y + boxH / 2, 9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...PALETTE.ink);
+    doc.text(sentence, MARGIN_X + 30, y + 10);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...PALETTE.avoidInk);
+    doc.text(tip, MARGIN_X + 30, y + 10 + sentence.length * 5.4 + 1.5);
+    y += boxH + 12;
+
+    // Duas listas curtas
+    const colW = (CONTENT_W - 10) / 2;
+    const lists = [
+      { title: 'Onde você mais focou', items: sum.topFocus, empty: 'Ainda sem registros.', style: CAT_STYLE.focus },
+      { title: 'O que mais te tirou do foco', items: sum.topDistraction, empty: 'Nada por aqui.', style: CAT_STYLE.distraction },
+    ];
+    lists.forEach((l, i) => {
+      const x = MARGIN_X + i * (colW + 10);
+      let ly = y;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(...PALETTE.emerald);
+      doc.text(clean(l.title), x, ly);
+      ly += 3;
+      doc.setDrawColor(...l.style.bar);
+      doc.setLineWidth(0.6);
+      doc.line(x, ly, x + colW, ly);
+      ly += 7;
+      doc.setFontSize(11);
+      if (!l.items.length) {
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(...PALETTE.muted);
+        doc.text(clean(l.empty), x, ly);
+      }
+      l.items.forEach((it) => {
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(...PALETTE.ink);
+        doc.text(clean(truncate(it.app, 34)), x, ly);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...l.style.text);
+        doc.text(clean(fmt(it.seconds)), x + colW, ly, { align: 'right' });
+        ly += 8;
+      });
+    });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...PALETTE.muted);
+    doc.text(clean('Quer todos os gráficos e detalhes? No painel, abra Relatório > Ver todos os dados > PDF completo.'), MARGIN_X, 274);
+
+    drawAllFooters(doc);
+    doc.save(`compasso-resumo-${r.day || 'hoje'}.pdf`);
+  }
+
   window.CompassoPdf = {
+    exportSummary,
     exportReport,
     clean,
   };

@@ -20,11 +20,29 @@ Consulte o guia dedicado em [MACOS.md](MACOS.md). Resumo rápido:
 
 O HUD abre em modo aplicativo no Chrome/Edge/Brave (ou no navegador padrão). O servidor atende somente na própria máquina (`127.0.0.1:8765`). Para iniciar apenas o servidor: `python3 app.py --no-open --no-tray`.
 
+## Tela simples e a Alba
+
+O painel abre numa tela simples, com um ponto de foco só: a **Alba**, uma bússola com carinha, o cronômetro com um botão e o dia em 3 números (no foco, distraído e maior sequência). A ponteira da Alba aponta para o norte quando você está no foco e entorta quando você se distrai.
+
+A Alba é a voz única do Compasso. Os avisos do acompanhamento em segundo plano, do Mentor e do piloto automático aparecem no balão dela e nas notificações do sistema como frases curtas e informais. A explicação em linguagem simples e o estudo de referência ficam em **Saiba mais**. Nos alertas, **Fez sentido? 👍 👎** continua alimentando a avaliação da fase de testes.
+
+**Painel completo** (no topo) mostra todas as abas, renomeadas para Agora, Relatório e Dicas; **Modo simples** volta para a tela da Alba. No Relatório, o dia aparece resumido, com os programas onde você mais focou e os que mais tiraram seu foco; **Baixar resumo (PDF)** gera uma página só. Curva de foco, autorreflexão, evolução, aplicativos, janelas e o **PDF completo** ficam em **Ver todos os dados**.
+
+## Permissões na primeira execução
+
+Na primeira vez que abre (e uma vez depois de atualizar para esta versão), o Compasso mostra a tela **Antes de começar**, com três opções independentes:
+
+- **Iniciar junto com o computador** (vem marcada): registra o iniciador na conta atual do Windows ou do macOS.
+- **Acompanhar o uso continuamente** (vem marcada): abre a sessão automática que aprende com o uso do dia a dia — aplicativos, títulos de janela, tempo e contagens de teclado e mouse.
+- **Usar a câmera em segundo plano** (vem desmarcada): mantém a webcam ativa, mesmo com o painel fechado, para medir olhar, cabeça e postura. Nenhum vídeo ou foto é gravado.
+
+Nada disso roda antes da resposta. As escolhas podem ser revistas a qualquer momento em **Revisar permissões**, no rodapé do painel. Pela bandeja do Windows dá para **Pausar câmera por 1 hora** (ela volta sozinha) ou desligá-la, e o texto do ícone mostra se a câmera está ligada.
+
 ## Começar uma sessão
 
 1. Selecione um dos perfis prontos ou crie seu projeto em **+ Proj.**
 2. Escolha um bloco, **Personalizar** para informar de 1 a 1440 minutos, ou **Contínuo / 24h** para acompanhar sem limite de sessão.
-3. A opção **Ativar câmera ao iniciar ou retomar** vem ligada. Ao clicar em **Iniciar foco**, o navegador solicita a permissão necessária; se a câmera for recusada ou estiver ausente, o acompanhamento de janelas e entradas continua.
+3. A opção **Câmera automática** segue o que foi escolhido na tela de permissões. Ao clicar em **Iniciar foco**, o navegador solicita a permissão necessária; se a câmera for recusada ou estiver ausente, o acompanhamento de janelas e entradas continua.
 4. Quando o rosto e as íris forem encontrados, siga a calibração de cinco alvos: centro, esquerda, direita, acima e abaixo. Clique em **Começar calibração** uma vez. A tela é ampliada quando o navegador permite; acompanhe somente o alvo amarelo. Os pontos avançam automaticamente depois de um intervalo de fixação e uma coleta espaçada. Se um ponto falhar, o aplicativo explica o motivo e permite repetir somente ele.
 5. A seta **amarela**, na região dos olhos, mostra a direção ocular estimada. A seta **vermelha**, no nariz, mostra a direção da cabeça. Sem calibração válida, o programa não inventa uma direção ocular.
 6. Pause ou conclua. O tempo, as categorias e os registros ficam salvos no PC. O relatório permite consultar cada dia, exportar PDF/CSV e gerar backup JSON.
@@ -33,9 +51,9 @@ Os perfis incluem programação, revisão por recuperação ativa, leitura com a
 
 ## Inicialização do Windows e acompanhamento contínuo
 
-Marque **Iniciar junto com o Windows** para registrar somente o iniciador do Compasso na conta atual do Windows. No próximo login, o serviço abre e apresenta a seleção de perfil, duração e câmera. A opção **Mostrar seleção de foco ao iniciar o Windows** permite desativar ou reativar esse pop-up. **Escolher depois** deixa o programa disponível pela bandeja, sem iniciar uma sessão.
+Marque **Iniciar junto com o Windows** (na tela de permissões ou no rodapé) para registrar somente o iniciador do Compasso na conta atual do Windows. No próximo login, o serviço abre e apresenta a seleção de perfil, duração e câmera. A opção **Mostrar seleção de foco ao iniciar o Windows** permite desativar ou reativar esse pop-up. **Escolher depois** deixa o programa disponível pela bandeja, sem iniciar uma sessão.
 
-O modo contínuo mantém o acompanhamento durante o uso do PC, inclusive atravessando a meia-noite. Cada relatório considera as amostras daquele dia. Pausas e períodos de suspensão do computador não entram no tempo ativo. Isso não é uma recomendação para estudar ou trabalhar por 24 horas. A câmera depende do navegador aberto e da permissão de vídeo; fechar o HUD ou usar a opção de minimizar para a bandeja libera a câmera. O monitor nativo pode continuar na sessão enquanto o serviço estiver em execução.
+O modo contínuo mantém o acompanhamento durante o uso do PC, inclusive atravessando a meia-noite. Cada relatório considera as amostras daquele dia. Pausas e períodos de suspensão do computador não entram no tempo ativo. Isso não é uma recomendação para estudar ou trabalhar por 24 horas. Com **Usar a câmera em segundo plano** autorizada, a visão local roda em um processo de navegador sem janela e continua com o painel fechado; a luz da webcam fica acesa. Sem essa autorização, a câmera só é usada pelo painel aberto, depois de **Iniciar foco**. O monitor nativo pode continuar na sessão enquanto o serviço estiver em execução.
 
 Na bandeja, dê duplo clique para reabrir e use **Encerrar Compasso** para parar o serviço. Para impedir a abertura no próximo login, desmarque a inicialização no aplicativo ou nas configurações de inicialização do Windows.
 
@@ -48,6 +66,8 @@ Escolha uma lista de sites bloqueados ou uma lista de sites permitidos. O iníci
 Uma página já aberta recebe uma proteção visual, preservando seu conteúdo e rascunhos. Mídia HTML em reprodução nessa página é pausada; não é retomada automaticamente. Novas navegações restritas são redirecionadas à página do Compasso. O recurso não é um controle parental ou barreira contra adulteração: não bloqueia aplicativos nativos, outros perfis, navegadores sem a extensão, todo tráfego em segundo plano ou áudio produzido por outros mecanismos. Não tenta fechar programas ou descartar documentos.
 
 ## Capturas e privacidade
+
+O servidor atende somente em `127.0.0.1`, confere o endereço de quem chama e exige um token local em todas as leituras e ações de `/api/` (exceto o aviso da extensão e o "acordar" da segunda instância). O token fica no arquivo `compasso.sqlite3.token`, ao lado do banco, na pasta de dados do usuário, e nunca vai para o backup. O painel aberto pelo atalho ou pela bandeja já recebe o token; aberto de outro jeito, ele avisa para usar o atalho. Isso impede que outra conta do mesmo computador leia sessões, capturas, câmera ou backup.
 
 Capturas de tela vêm desligadas e precisam ser autorizadas **para cada sessão**. A região visível da janela em primeiro plano é capturada no intervalo escolhido. **Capturar em 5s** dá tempo para trocar de janela. Capturas param com a pausa e podem ser desligadas pelo botão **Parar capturas e envios**. Um envio já iniciado pode terminar.
 

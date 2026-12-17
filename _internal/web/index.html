@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#1b2a29">
 <title>Compasso 4.2 Pro</title>
 <script>try{var _q=new URLSearchParams(location.search),_u=Boolean(localStorage.getItem('compasso.authUser')),_w=!_q.has('panel')&&(_q.has('startup')||(_u&&JSON.parse(localStorage.getItem('compasso.widgetOnStartup')??'true')));document.title=_q.has('panel')?'Compasso \u2022 Painel':(_w?'Compasso \u2022 Widget':'Compasso \u2022 Login');}catch(_){}</script>
+<script src="./auth.js"></script>
 <link rel="icon" type="image/svg+xml" href="./brand.svg">
 <link rel="stylesheet" href="./fontes.css">
 <link rel="stylesheet" href="./style.css">
@@ -32,6 +33,8 @@
 <script defer src="science-mentor.js"></script>
 <script defer src="pilot-feedback.js"></script>
 <script defer src="compasso-atmosphere.js"></script>
+<script defer src="consent.js"></script>
+<script defer src="alba.js"></script>
 </head>
 <body class="auth-active" data-scene="0">
 <div class="atmosphere" id="atm" aria-hidden="true">
@@ -225,6 +228,8 @@
         </div>
 
         <div class="st-header-actions">
+          <button type="button" class="simple-toggle simple-only" id="openFullPanel" title="Ver todos os dados e ferramentas">Painel completo</button>
+          <button type="button" class="simple-toggle full-only" id="backToSimple" title="Voltar para a tela simples com a Alba"><span id="albaMini" class="alba-mini" aria-hidden="true"></span>Modo simples</button>
           <button type="button" class="alba-pill mentor-pill" id="mentorCoachBtn" title="Mentor Científico: evidências, micro-práticas guiadas e personas">✦ Mentor</button>
           <button type="button" class="alba-pill voice-pill" id="voiceCoachBtn" title="Comando de voz e diálogo local com o Compasso">🎙 Voz</button>
           <button type="button" class="alba-pill" data-sessao="1" title="Pausa de respiração guiada (1 min)">◌ Respirar</button>
@@ -246,9 +251,9 @@
 
       <div class="st-nav-row">
         <nav aria-label="Fases da Aprendizagem Autorregulada">
-          <button class="selected" data-tab="focus">1. Estudo</button>
-          <button data-tab="report">2. Desempenho</button>
-          <button data-tab="insights">3. Melhoria</button>
+          <button class="selected" data-tab="focus">Agora</button>
+          <button data-tab="report">Relatório</button>
+          <button data-tab="insights">Dicas</button>
         </nav>
         <div class="layout-switcher" role="group" aria-label="Visualização">
           <button type="button" class="layout-btn active" data-layout-mode="split" title="Colunas lado a lado">Colunas</button>
@@ -287,6 +292,48 @@
       <button type="button" id="dismissSmartphoneAlert">OK</button>
     </div>
   </div>
+
+  <!-- TELA INICIAL SIMPLES: ALBA + UM PONTO DE FOCO -->
+  <section id="albaHome" class="alba-home simple-only" aria-label="Início">
+    <article class="alba-hero st-card">
+      <div class="alba-stage">
+        <div id="albaAvatar" class="alba-avatar"></div>
+        <div id="albaBubble" class="alba-bubble" role="status" aria-live="polite">
+          <p id="albaText">Oi! Eu sou a Alba.</p>
+          <div class="alba-bubble__actions">
+            <button type="button" id="albaMore" class="alba-link" hidden>Saiba mais ›</button>
+            <span id="albaVote" class="alba-vote" hidden>Fez sentido?
+              <button type="button" id="albaVoteYes" aria-label="Sim, fez sentido">👍</button>
+              <button type="button" id="albaVoteNo" aria-label="Não fez sentido">👎</button>
+            </span>
+            <button type="button" id="albaDismiss" class="alba-link alba-link--muted" hidden>Ok</button>
+          </div>
+        </div>
+      </div>
+      <div class="alba-session">
+        <div id="albaClock" class="alba-clock">0:00</div>
+        <p id="albaClockLabel" class="alba-clock-label">Nenhuma sessão agora</p>
+        <div class="alba-session__actions">
+          <button type="button" id="albaMain" class="primary alba-main" data-action="start">Começar foco</button>
+          <button type="button" id="albaFinish" class="alba-finish" hidden>Encerrar</button>
+        </div>
+      </div>
+    </article>
+
+    <article class="alba-today st-card">
+      <div class="alba-today__head">
+        <h2>Seu dia</h2>
+        <button type="button" id="albaReport" class="alba-link">Ver relatório ›</button>
+      </div>
+      <div class="alba-today__nums">
+        <div><b id="albaFocus">0 min</b><span>no foco</span></div>
+        <div><b id="albaDistraction">0 min</b><span>distraído</span></div>
+        <div><b id="albaBest">—</b><span>maior sequência</span></div>
+      </div>
+      <div id="albaBar" class="alba-bar" hidden><i></i></div>
+      <p id="albaDay" class="alba-day"></p>
+    </article>
+  </section>
 
   <!-- ABA 1: ESTUDO (ENXUTA E CALMA) -->
   <section id="focus" class="page">
@@ -349,7 +396,7 @@
         <div class="progress"><i id="progress"></i></div>
         <div class="timer-meta-row">
           <label class="camera-auto"><input id="aiAutopilot" type="checkbox" checked> Auto-Piloto IA</label>
-          <label class="camera-auto"><input id="cameraAuto" type="checkbox" checked> Câmera automática</label>
+          <label class="camera-auto"><input id="cameraAuto" type="checkbox"> Câmera automática</label>
           <label class="camera-auto" title="Silencia e adia avisos do Mentor durante aulas ao vivo, reuniões ou apresentações"><input id="smartPauseManual" type="checkbox"> Modo Aula / Reunião</label>
         </div>
         <div id="postSessionReflectBar" class="post-reflect-bar" hidden>
@@ -591,14 +638,35 @@
     <div class="st-shell insights-minimal">
       <div class="st-page-head">
         <div>
-          <p class="eyebrow"><i></i>FASE 2 · DESEMPENHO</p>
-          <h1 class="st-title">Resumo do <em>dia.</em></h1>
+          <p class="eyebrow"><i></i>RELATÓRIO</p>
+          <h1 class="st-title">Seu <em>dia.</em></h1>
         </div>
         <div class="report-top-controls">
           <input id="reportDay" type="date" aria-label="Dia">
-          <button class="primary compact" id="pdf">PDF</button>
+          <button class="primary compact" id="pdf" title="PDF de uma página">Baixar resumo (PDF)</button>
         </div>
       </div>
+
+      <article class="st-card rep-summary">
+        <div class="alba-today__nums">
+          <div><b id="repFocus">0 min</b><span>no foco</span></div>
+          <div><b id="repDistraction">0 min</b><span>distraído</span></div>
+          <div><b id="repBest">—</b><span>maior sequência</span></div>
+        </div>
+        <div id="repBar" class="alba-bar" hidden><i></i></div>
+        <div class="rep-alba">
+          <span class="rep-alba__face" data-alba-mount="44" aria-hidden="true"></span>
+          <p><b id="repSentence"></b><br><span id="repTip"></span></p>
+        </div>
+        <div class="rep-lists">
+          <div><h3>Onde você mais focou</h3><ul id="repTopFocus"></ul></div>
+          <div><h3>O que mais te tirou do foco</h3><ul id="repTopDistraction"></ul></div>
+        </div>
+      </article>
+
+      <details class="more-data">
+        <summary>Ver todos os dados <small>curva de foco, autorreflexão, evolução, aplicativos e janelas</small></summary>
+        <div class="more-data__actions"><button type="button" class="compact" id="pdfFull">PDF completo</button></div>
 
       <article class="st-card">
         <div class="section-heading">
@@ -703,6 +771,7 @@
           </div>
         </details>
       </article>
+      </details>
     </div>
   </section>
 
@@ -845,6 +914,7 @@
     <div class="footer-checks">
       <label><input type="checkbox" id="startup" checked> <span id="startupLabel">Iniciar com o sistema</span></label>
       <label><input type="checkbox" id="widgetOnStartup" checked> Gerar widget flutuante ao iniciar</label>
+      <button type="button" class="compact" id="reviewConsent">Revisar permissões</button>
     </div>
     <div class="footer-right">
       <label class="mov">
@@ -876,6 +946,26 @@
 <dialog id="extensionDialog"><h2>Extensão do navegador</h2><ol><li>Abra as extensões do navegador em modo desenvolvedor.</li><li>Clique em “Carregar sem compactação” e selecione a pasta abaixo.</li></ol><div class="actions st-actions"><button id="showExtensionFolder">Abrir pasta</button><button id="closeExtensionGuide" class="primary">Fechar</button></div></dialog>
 
 <dialog id="capturePreview"><h2>Captura</h2><img id="capturePreviewImage" alt="Captura"><button id="closeCapturePreview">Fechar</button></dialog>
+
+<dialog id="albaMoreDialog" class="alba-more-dialog" aria-labelledby="albaMoreTitle">
+  <h2 id="albaMoreTitle">Por que a Alba disse isso?</h2>
+  <p id="albaMoreText"></p>
+  <p id="albaMoreRefRow" class="alba-more-ref">Quer se aprofundar? <a id="albaMoreLink" href="#" target="_blank" rel="noopener noreferrer"><span id="albaMoreRef"></span> ↗</a></p>
+  <div class="actions st-actions"><button type="button" id="albaMorePractice">Fazer exercício guiado</button><button type="button" class="primary" id="albaMoreClose">Entendi</button></div>
+</dialog>
+
+<dialog id="consentDialog" class="consent-dialog" aria-labelledby="consentTitle">
+ <form id="consentForm" method="dialog">
+  <img src="brand.svg" class="startup-logo" alt="">
+  <h2 id="consentTitle">Antes de começar</h2>
+  <p class="consent-intro">O Compasso aprende com o seu uso do dia a dia para sugerir pausas e mostrar seu ritmo. Tudo fica neste computador. Escolha o que ele pode fazer — dá para mudar depois em <b>Revisar permissões</b>.</p>
+  <label class="consent-option"><input id="consent_startup" type="checkbox"><span><b>Iniciar junto com o computador</b><small>Abre sozinho quando você entra no Windows ou no macOS.</small></span></label>
+  <label class="consent-option"><input id="consent_continuous" type="checkbox"><span><b>Acompanhar o uso continuamente</b><small>Registra aplicativos, títulos de janela, tempo e contagens de teclado e mouse. Nunca o texto digitado.</small></span></label>
+  <label class="consent-option"><input id="consent_camera" type="checkbox"><span><b>Usar a câmera em segundo plano</b><small>Fica ligada mesmo com o painel fechado (a luz da webcam acende). Guarda só medidas como direção do olhar e postura, nunca vídeo ou foto. Pode ser pausada pela bandeja.</small></span></label>
+  <p id="consentError" class="consent-error" role="alert" hidden></p>
+  <div class="actions st-actions"><button type="button" id="consentCancel" hidden>Cancelar</button><button class="primary" id="consentSave" type="submit">Começar</button></div>
+ </form>
+</dialog>
 
 <dialog id="startupDialog"><img src="brand.svg" class="startup-logo" alt=""><h2>Observação contínua</h2><label class="field-label">Atividade <select id="startupProject"></select></label><label class="field-label">Modo <select id="startupDuration"><option value="continuous" selected>Automático IA (Contínuo)</option><option value="25">25 min</option><option value="50">50 min</option><option value="90">90 min</option><option value="custom">Outro</option></select></label><label id="startupCustomField" class="field-label" hidden>Minutos <input id="startupCustom" type="number" min="1" max="1440" value="35"></label><label class="option-toggle"><input id="startupCamera" type="checkbox" checked><span>Ativar câmera</span></label><label class="option-toggle"><input id="showStartupPrompt" type="checkbox" checked><span>Mostrar ao iniciar</span></label><div class="actions st-actions"><button id="startupLater">Depois</button><button class="primary" id="startupBegin">Iniciar</button></div></dialog>
 
@@ -1062,7 +1152,7 @@
 
   <div class="pilot-survey-actions">
     <button type="button" id="pilotSurveySubmit" class="primary">Enviar avaliação</button>
-    <button type="button" id="pilotSurveySnooze">Lembrar em 30 min</button>
+    <button type="button" id="pilotSurveySnooze">Lembrar depois</button>
     <button type="button" id="pilotSurveyDismiss">Agora não</button>
   </div>
 </dialog>

@@ -1870,11 +1870,15 @@ function fire(type, p, cooldownMin = 20) {
  if (p.narrative) auto.narrative = p.narrative;
  auto.feed.unshift({ t: new Date(), text: p.feed || p.concept });
  auto.feed = auto.feed.slice(0, 5);
- if (p.notice !== false && p.narrative) autoNotice(p.narrative);
+ // A Alba é a voz única: fala curta e informal; a explicação fica em "Saiba mais".
+ const albaSpoke = window.Alba?.fromAutopilot?.(type, p, p.vars) || false;
+ const albaText = window.Alba?.nativeText?.(type, p.narrative)?.text;
+ const simple = document.body.classList.contains('simple-mode');
+ if (p.notice !== false && p.narrative && !(simple && albaSpoke)) autoNotice(albaText || p.narrative);
  if (p.toast !== false && (p.toastText || p.narrative || p.lesson)) {
-  emitPartnerTipToast(p.tag || 'Parceiro IA', p.toastText || p.narrative || p.lesson);
+  emitPartnerTipToast(albaText ? 'Alba' : (p.tag || 'Parceiro IA'), albaText || p.toastText || p.narrative || p.lesson);
  }
- if (p.speak !== false) speakJarvisText(p.narrative);
+ if (p.speak !== false) speakJarvisText(albaText || p.narrative);
  return true;
 }
 function evaluateInterventions(now, idleSec) {
@@ -2329,11 +2333,13 @@ async function tryJarvisAutonomousBoot() {
   setTimeout(() => applyTabBlock(dom), 350);
  }
  if (jarvisBooted) return;
+ // Nada automático antes da tela de permissões; depois, só o que a pessoa autorizou.
+ const consent = state.consent || {};
+ if (consent.needed) return;
  jarvisBooted = true;
  if (!$('aiAutopilot')?.checked) return;
  try {
-  if (!state.startup) api('startup', { enabled: true }).catch(() => {});
-  if (!state.active) {
+  if (consent.continuous && !state.active) {
    const proj = $('project')?.value || 'Uso Contínuo (IA · Automático)';
    try {
     await api('start', { project: proj, goal: 0, ...(window.contextStartOptions?.() || {}) });
@@ -2347,7 +2353,7 @@ async function tryJarvisAutonomousBoot() {
    }
    if (state?.active?.goal === 0 && $('goal')) { $('goal').value = 'continuous'; if ($('customGoalField')) $('customGoalField').hidden = true; }
   }
-  if (!isDaemonVisionAvailable() && !cameraOn && !cameraStarting && $('cameraAuto')?.checked) {
+  if (consent.camera && !isDaemonVisionAvailable() && !cameraOn && !cameraStarting && $('cameraAuto')?.checked) {
    startCamera(false).then(() => {
     if (!isDaemonVisionAvailable() && !cameraOn && !cameraManual && bootCamRetries < 3) {
      bootCamRetries++;

@@ -4116,3 +4116,185 @@ body.widget-mode .win7-gadget {
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
+
+/* ---------- Permissões (primeira execução) ---------- */
+.consent-dialog { width: min(92vw, 500px); }
+.consent-dialog h2 { margin: 6px 0 8px; }
+.consent-intro { margin: 0 0 14px; line-height: 1.45; opacity: .9; }
+.consent-option {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 12px 14px; margin-bottom: 10px;
+  border: 1px solid rgba(255, 232, 208, 0.22); border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04); cursor: pointer;
+}
+.consent-option:hover { background: rgba(255, 255, 255, 0.08); }
+.consent-dialog .consent-option input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+.consent-option span { display: flex; flex-direction: column; gap: 3px; }
+.consent-option small { opacity: .78; line-height: 1.4; }
+.consent-error { color: #ffb4a2; margin: 4px 0 8px; }
+.compasso-locked {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 9999;
+  display: flex; flex-direction: column; gap: 4px; max-width: min(92vw, 520px);
+  padding: 14px 18px; border-radius: 16px;
+  background: rgba(28, 44, 41, 0.97); color: #fff4e8;
+  border: 1px solid rgba(255, 232, 208, 0.35); box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+}
+
+/* =====================================================================
+   ALBA · tela simples (padrão) e mascote
+   ===================================================================== */
+body:not(.simple-mode) .simple-only { display: none !important; }
+body.simple-mode .full-only { display: none !important; }
+body.simple-mode .page,
+body.simple-mode .st-nav-row,
+body.simple-mode #mentorBanner,
+body.simple-mode #smartphoneAlertBanner,
+body.simple-mode .st-badge,
+body.simple-mode #smartPauseChip,
+body.simple-mode #mentorCoachBtn,
+body.simple-mode #voiceCoachBtn,
+body.simple-mode [data-sessao="1"],
+body.simple-mode #widgetToggle { display: none !important; }
+body.simple-mode header { margin-bottom: 22px; }
+
+.simple-toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  border-radius: 99px; padding: 7px 14px;
+  background: rgba(255, 255, 255, 0.06); border-color: var(--linha-forte);
+}
+.simple-toggle:hover { background: rgba(255, 255, 255, 0.12); }
+.alba-mini { display: inline-flex; width: 22px; height: 22px; }
+.alba-mini .alba { --alba-size: 22px !important; }
+
+/* ---------- Mascote ---------- */
+.alba { width: var(--alba-size, 150px); aspect-ratio: 120 / 124; --needle: 0deg; }
+.alba-svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.alba-body { animation: alba-bob 3.6s ease-in-out infinite; transform-box: view-box; transform-origin: 60px 110px; }
+.alba-needle {
+  transform-box: view-box; transform-origin: 60px 61px;
+  transform: rotate(var(--needle));
+  transition: transform .9s cubic-bezier(.34, 1.56, .64, 1);
+}
+.alba[data-mood="worried"] .alba-needle { animation: alba-wobble 1.6s ease-in-out infinite; }
+.alba-eyes { transform-box: view-box; transform-origin: 60px 70px; animation: alba-blink 5.5s infinite; }
+.alba-eyes-closed { display: none; }
+.alba[data-mood="tired"] .alba-eyes { display: none; }
+.alba[data-mood="tired"] .alba-eyes-closed { display: inline; }
+.alba[data-mood="cheer"] .alba-body { animation: alba-hop .9s ease-in-out 2, alba-bob 3.6s ease-in-out 1.8s infinite; }
+.alba-mouth { display: none; }
+.alba[data-mood="happy"] .alba-mouth--happy,
+.alba[data-mood="neutral"] .alba-mouth--neutral,
+.alba[data-mood="worried"] .alba-mouth--worried,
+.alba[data-mood="tired"] .alba-mouth--tired,
+.alba[data-mood="cheer"] .alba-mouth--cheer { display: inline; }
+.alba-mini .alba-body, .alba-mini .alba-eyes { animation: none; }
+
+@keyframes alba-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes alba-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-12px) rotate(-4deg); } 70% { transform: translateY(0) rotate(3deg); } }
+@keyframes alba-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes alba-wobble {
+  0%, 100% { transform: rotate(var(--needle)); }
+  30% { transform: rotate(calc(var(--needle) + 9deg)); }
+  65% { transform: rotate(calc(var(--needle) - 7deg)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alba-body, .alba-eyes, .alba[data-mood="worried"] .alba-needle { animation: none !important; }
+}
+body.no-motion .alba-body, body.no-motion .alba-eyes { animation: none !important; }
+
+/* ---------- Tela inicial ---------- */
+.alba-home { display: grid; gap: 18px; max-width: 920px; margin: 0 auto; }
+.alba-hero.st-card {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: center; gap: 28px; padding: 34px 38px; margin: 0;
+}
+.alba-stage { display: flex; align-items: center; gap: 20px; }
+.alba-avatar { flex: none; filter: drop-shadow(0 18px 30px rgba(228, 95, 49, .22)); }
+.alba-bubble {
+  position: relative; flex: 1;
+  background: #fbf0de; color: #1e2e2b;
+  border-radius: 22px; padding: 16px 18px 12px;
+  box-shadow: 0 14px 40px rgba(8, 18, 16, .35);
+}
+.alba-bubble::before {
+  content: ""; position: absolute; left: -9px; top: 34px;
+  border: 10px solid transparent; border-right-color: #fbf0de; border-left: 0;
+}
+.alba-bubble p { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 500; }
+.alba-bubble--pop { animation: alba-pop .35s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes alba-pop { from { transform: scale(.94); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+.alba-bubble__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 8px; min-height: 8px; }
+.alba-link {
+  background: none; border: 0; padding: 2px 0; min-height: 0;
+  color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.alba-bubble .alba-link { color: #b8461f; }
+.alba-bubble .alba-link--muted { color: #4b5a56; font-weight: 500; }
+.alba-vote { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #4b5a56; }
+.alba-vote button { background: none; border: 0; min-height: 0; padding: 2px 4px; font-size: 16px; border-radius: 8px; }
+.alba-vote button:hover { background: rgba(30, 46, 43, .08); }
+
+.alba-session { text-align: center; }
+.alba-clock { font-family: var(--mono); font-size: clamp(44px, 6vw, 64px); letter-spacing: -.02em; line-height: 1; }
+.alba-clock-label { margin: 10px 0 20px; color: var(--mut); min-height: 1.3em; }
+.alba-session__actions { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.alba-main { font-size: 18px; padding: 14px 40px; min-height: 54px; min-width: 220px; }
+.alba-finish { background: none; border-color: transparent; color: var(--mut); text-decoration: underline; text-underline-offset: 3px; }
+
+.alba-today.st-card { margin: 0; padding: 24px 30px; gap: 14px; }
+.alba-today__head { display: flex; justify-content: space-between; align-items: baseline; }
+.alba-today__head h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 32px; text-transform: none; letter-spacing: 0; }
+.alba-today__head .alba-link { color: var(--ouro); }
+.alba-today__nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.alba-today__nums div { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 18px; background: rgba(255, 255, 255, .05); }
+.alba-today__nums b { font-size: 30px; font-weight: 600; letter-spacing: -.01em; }
+.alba-today__nums span { color: var(--mut); font-size: 14px; }
+.alba-today__nums div:nth-child(1) b { color: var(--focus); }
+.alba-today__nums div:nth-child(2) b { color: var(--distraction); }
+.alba-bar { height: 8px; border-radius: 99px; background: var(--distraction); overflow: hidden; opacity: .9; }
+.alba-bar i { display: block; height: 100%; width: var(--focus-share, 0%); background: var(--focus); border-radius: 99px; transition: width .8s ease; }
+.alba-day { margin: 0; color: var(--mut); }
+
+.alba-more-dialog { width: min(92vw, 470px); }
+.alba-more-dialog p { line-height: 1.5; }
+.alba-more-ref a { color: var(--ouro); }
+
+@media (max-width: 760px) {
+  .alba-hero.st-card { grid-template-columns: 1fr; padding: 24px 20px; }
+  .alba-stage { flex-direction: column; text-align: center; }
+  .alba-bubble::before { left: 50%; top: -9px; transform: translateX(-50%); border: 10px solid transparent; border-bottom-color: #fbf0de; border-top: 0; }
+  .alba-today__nums b { font-size: 22px; }
+}
+
+/* ---------- Relatório enxuto ---------- */
+.rep-summary.st-card { gap: 16px; }
+.rep-alba { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: #fbf0de; color: #1e2e2b; }
+.rep-alba p { margin: 0; line-height: 1.45; }
+.rep-alba__face { flex: none; display: inline-flex; }
+.rep-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.rep-lists h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.rep-lists ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rep-lists li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .05); }
+.rep-lists li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rep-lists li.muted { color: var(--mut); }
+.more-data { margin: 6px 0 16px; }
+.more-data > summary {
+  cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  padding: 14px 20px; border-radius: 18px; border: 1px dashed var(--linha-forte); color: var(--ouro);
+}
+.more-data > summary::-webkit-details-marker { display: none; }
+.more-data > summary::before { content: "▸"; transition: transform .2s; }
+.more-data[open] > summary::before { transform: rotate(90deg); }
+.more-data > summary small { color: var(--mut); font-size: 12.5px; }
+.more-data[open] > summary { margin-bottom: 14px; }
+.more-data__actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+@media (max-width: 760px) { .rep-lists { grid-template-columns: 1fr; } }
+.alba-today__nums b { white-space: nowrap; }
+@media (max-width: 480px) {
+  .alba-today__nums { gap: 8px; }
+  .alba-today__nums div { padding: 12px 10px; }
+  .alba-today__nums b { font-size: 19px; }
+  .alba-today__nums span { font-size: 12.5px; }
+}
+body.widget-mode .alba-home,
+body.auth-active .alba-home { display: none !important; }

@@ -23,18 +23,21 @@ class FakeMonitor:
         self.keys=0;self.title='Documento A';self.window_id='1:aa';self.moves=0;self.distance=0
     def snapshot(self):
         self.keys+=1
-        return dict(app='editor',idle=0,keys=self.keys,clicks=0,scroll=0,hooks=True,
+        return dict(app='editor',idle=getattr(self,'idle',0),keys=self.keys,clicks=0,scroll=0,hooks=True,
                     window_title=self.title,window_id=self.window_id,moves=self.moves,mouse_distance=self.distance,mouse_x=10,mouse_y=20)
 
 class StoreTests(unittest.TestCase):
     def setUp(self):
         self.original=app.WindowsMonitor
         app.WindowsMonitor=FakeMonitor
+        # Funciona também em macOS/Linux: o monitor da plataforma é trocado pelo falso.
+        self._create_monitor=app.create_monitor
+        app.create_monitor=FakeMonitor
         self.tmp=tempfile.TemporaryDirectory()
         self.path=Path(self.tmp.name)/'test.db'
         self.store=app.Store(self.path)
     def tearDown(self):
-        self.store.db.close();self.tmp.cleanup();app.WindowsMonitor=self.original
+        self.store.db.close();self.tmp.cleanup();app.WindowsMonitor=self.original;app.create_monitor=self._create_monitor
     def tick(self,seconds=1):
         self.store.last=time.monotonic()-seconds
         self.store.tick()
@@ -334,6 +337,7 @@ class ContinuousVisionDaemonTest(unittest.TestCase):
         self.assertTrue(any('vision_browser' in a for a in cmd))
 
     def test_vision_worker_ping_preview_and_meeting_smart_pause(self):
+        self.store.vision_control({'enabled':True})  # câmera começa desligada até a pessoa autorizar
         cfg=self.store.vision_worker_ping({
             'status':'tracking','points':478,'blinks_total':12,'calibrated':True,
             'eco_badge':'2º plano · eco ~2 FPS',
@@ -385,7 +389,7 @@ class ContinuousVisionDaemonTest(unittest.TestCase):
         self.store._evaluate_background_mentor(now+4.0,4.0,sample,'work')
         pend=self.store.bg_mentor['pending']
         self.assertIsNotNone(pend)
-        self.assertIn('anti-celular',pend['title'].lower())
+        self.assertIn('celular',pend['title'].lower())
 
 
 class PilotFeedbackTests(unittest.TestCase):
@@ -425,32 +429,59 @@ class PilotFeedbackTests(unittest.TestCase):
         self.assertEqual(r2['mentor_stats']['helpful'],1)
         self.assertEqual(r2['mentor_stats']['dismissed'],1)
 
-    def test_one_hour_post_install_survey_due_snooze_submit_and_export(self):
+    def test_survey_after_one_hour_of_real_use_and_not_on_every_restart(self):
         t0=self.store.pilot_first_run_ts
-        # Antes de 1 hora: survey_due == False
-        pf_early=self.store.pilot_feedback_status(now_epoch=t0+1800)
+        # Dias depois da instalação, mas sem uso: não pergunta (antes contava o relógio desde a instalação)
+        self.assertFalse(self.store.pilot_feedback_status(now_epoch=t0+5*86400)['survey_due'])
+
+        # 30 min de uso real
+        self.store.action('start',{'project':'Piloto','goal':0})
+        self.store.monitor.idle=0
+        for _ in range(900):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        pf_early=self.store.pilot_feedback_status()
         self.assertFalse(pf_early['survey_due'])
-        self.assertEqual(pf_early['remaining_seconds'],1800)
+        self.assertAlmostEqual(pf_early['remaining_seconds'],1800,delta=5)
 
-        # Apos 1 hora (3600s): survey_due == True
-        pf_due=self.store.pilot_feedback_status(now_epoch=t0+3605)
-        self.assertTrue(pf_due['survey_due'])
-        self.assertEqual(pf_due['remaining_seconds'],0)
+        # PC parado (sem teclado/mouse há 5 min) não conta como uso
+        self.store.monitor.idle=300
+        for _ in range(900):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        self.assertFalse(self.store.pilot_feedback_status()['survey_due'])
 
-        # Snooze por 30 min -> volta a False ate vencer os 30 min
-        sn=self.store.record_pilot_survey({'action':'snooze','minutes':30},now_epoch=t0+3605)
-        self.assertFalse(sn['pilot_feedback']['survey_due'])
-        self.assertTrue(self.store.pilot_feedback_status(now_epoch=t0+3605+1801)['survey_due'])
+        # Mais 30 min de uso: completa 1 hora e a avaliação vence
+        self.store.monitor.idle=0
+        for _ in range(905):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        self.assertTrue(self.store.pilot_feedback_status()['survey_due'])
+
+        # Mostrada uma vez (painel ou relógio): não volta ao reiniciar o app
+        self.store.record_pilot_survey({'action':'shown'})
+        self.assertFalse(self.store.pilot_feedback_status()['survey_due'])
+        restarted=app.Store(self.db_path)
+        try:
+            self.assertFalse(restarted.pilot_feedback_status()['survey_due'])
+        finally:
+            restarted.db.close()
+
+        # "Lembrar depois": só volta depois de mais 1 hora de uso
+        self.store.record_pilot_survey({'action':'snooze'})
+        for _ in range(1500):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        self.assertFalse(self.store.pilot_feedback_status()['survey_due'])
+        for _ in range(305):
+            self.store.last=time.monotonic()-2;self.store.tick()
+        self.assertTrue(self.store.pilot_feedback_status()['survey_due'])
 
         # Validacao de nota invalida
         with self.assertRaises(ValueError):
-            self.store.record_pilot_survey({'action':'submit','rating':6},now_epoch=t0+5500)
+            self.store.record_pilot_survey({'action':'submit','rating':6})
 
         # Submissao completa -> survey_completed == True e survey_due == False (persiste em restart)
         sub=self.store.record_pilot_survey({
             'action':'submit','rating':5,'usefulness':4,'intrusiveness':5,
             'comment':'Alertas de fadiga muito precisos!',
-        },now_epoch=t0+5500)
+        })
         self.assertTrue(sub['pilot_feedback']['survey_completed'])
         self.assertFalse(sub['pilot_feedback']['survey_due'])
         self.assertEqual(sub['pilot_feedback']['latest_survey']['rating'],5)
@@ -471,3 +502,93 @@ class PilotFeedbackTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+class ConsentAndPrivacyTests(unittest.TestCase):
+    def setUp(self):
+        self._create_monitor=app.create_monitor
+        app.create_monitor=FakeMonitor
+        self.tmp=tempfile.TemporaryDirectory()
+        self.path=Path(self.tmp.name)/'consent.db'
+        self.store=app.Store(self.path)
+        self.startup_calls=[]
+        self.patches=[patch.object(app,'set_startup',side_effect=lambda en:self.startup_calls.append(en)),
+                      patch.object(app,'startup_enabled',side_effect=lambda:bool(self.startup_calls and self.startup_calls[-1]))]
+        for p in self.patches:p.start()
+    def tearDown(self):
+        for p in self.patches:p.stop()
+        self.store.db.close();self.tmp.cleanup();app.create_monitor=self._create_monitor
+
+    def test_first_run_asks_and_runs_nothing_alone(self):
+        consent=self.store.state()['consent']
+        self.assertTrue(consent['needed'])
+        self.assertEqual((consent['startup'],consent['continuous'],consent['camera']),(True,True,False))
+        self.assertFalse(self.store.vision_state['enabled'])
+        self.store.ensure_autonomous_session(register_startup=True)
+        self.assertEqual(self.startup_calls,[],'sem consentimento não registra a inicialização com o sistema')
+
+    def test_consent_applies_each_choice_independently(self):
+        class Daemon:
+            available=True
+            def __init__(s):s.calls=[]
+            def set_enabled(s,en):s.calls.append(en);return True
+            def is_running(s):return bool(s.calls and s.calls[-1])
+        d=Daemon();self.store.vision_daemon=d
+        r=self.store.apply_consent({'startup':True,'continuous':True,'camera':False})
+        self.assertFalse(r['consent']['needed'])
+        self.assertEqual(self.startup_calls,[True])
+        self.assertIsNotNone(self.store.active)
+        self.assertFalse(self.store.vision_state['enabled'])
+        self.assertEqual(d.calls,[False])
+        self.store.apply_consent({'startup':False,'continuous':False,'camera':True})
+        self.assertEqual(self.startup_calls,[True,False])
+        self.assertIsNone(self.store.active,'desligar o acompanhamento encerra a sessão automática')
+        self.assertTrue(self.store.vision_state['enabled'])
+        self.assertEqual(d.calls[-1],True)
+        reopened=app.Store(self.path)
+        try:
+            self.assertFalse(reopened.consent_status()['needed'])
+            self.assertTrue(reopened.consent_given('camera'))
+        finally:
+            reopened.db.close()
+
+    def test_camera_snooze_pauses_and_resumes(self):
+        class Daemon:
+            available=True
+            def __init__(s):s.calls=[]
+            def set_enabled(s,en):s.calls.append(en);return True
+            def is_running(s):return bool(s.calls and s.calls[-1])
+        d=Daemon();self.store.vision_daemon=d
+        self.store.apply_consent({'startup':False,'continuous':True,'camera':True})
+        self.store.vision_control({'snooze_minutes':60})
+        self.assertEqual(d.calls[-1],False)
+        self.assertEqual(self.store.vision_daemon_status()['snoozed_minutes'],60)
+        self.store.vision_state['snooze_until']=time.monotonic()-1
+        self.store.tick()
+        self.assertEqual(d.calls[-1],True)
+        self.assertEqual(self.store.vision_daemon_status()['snoozed_minutes'],0)
+
+    def test_token_is_stable_and_private(self):
+        token=self.store.token
+        again=app.Store(self.path)
+        try:
+            self.assertEqual(again.token,token)
+        finally:
+            again.db.close()
+        self.assertEqual(Path(str(self.path)+'.token').read_text(encoding='utf-8'),token)
+        self.assertFalse(any(token in str(v) for (v,) in self.store.db.execute('SELECT value FROM settings')))
+
+    def test_coaching_fires_right_after_boot(self):
+        # time.monotonic() pequeno = computador recém-ligado (o Compasso inicia com o sistema)
+        self.store.apply_consent({'startup':False,'continuous':True,'camera':False})
+        self.store.monitor.title='index.py - Visual Studio Code'
+        self.store.action('classify',{'scope':'window','app':'editor','title':self.store.monitor.title,'category':'focus'})
+        boot=[5.0]
+        def fake_monotonic():
+            boot[0]+=2.5
+            return boot[0]
+        with patch.object(app.time,'monotonic',side_effect=fake_monotonic):
+            self.store.last=boot[0]
+            for _ in range(130):
+                self.store.tick()
+        self.assertIsNotNone(self.store.coaching,'o elogio de fluxo não pode esperar 10 minutos após ligar o PC')

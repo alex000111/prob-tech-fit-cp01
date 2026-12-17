@@ -90,6 +90,8 @@
       // Não sobrepõe outros diálogos já abertos
       if (document.querySelector('dialog[open]')) return;
       autoSurveyShownInTab = true;
+      // Avisa o app: só volta depois de mais 1 hora de uso (vale também para o relógio da área de trabalho)
+      window.__compassoBridge?.api?.('pilot_survey', { action: 'shown' }).catch?.(() => {});
     }
     const msgEl = $('pilotSurveyFeedbackMsg');
     if (msgEl) { msgEl.hidden = true; msgEl.textContent = ''; }
@@ -202,12 +204,12 @@
 
     $('pilotSurveySnooze')?.addEventListener('click', async () => {
       try {
-        const res = await window.__compassoBridge?.api?.('pilot_survey', { action: 'snooze', minutes: 30 });
+        const res = await window.__compassoBridge?.api?.('pilot_survey', { action: 'snooze' });
         if (res?.pilot_feedback) renderPilotCard(res.pilot_feedback);
       } catch (_) {}
       autoSurveyShownInTab = false;
       dlg?.close();
-      showInlineNotice('Tudo certo! Vamos lembrar da avaliação em 30 minutos.');
+      showInlineNotice('Tudo certo! A gente pergunta de novo depois de mais 1 hora de uso.');
     });
 
     $('pilotSurveyDismiss')?.addEventListener('click', async () => {
@@ -239,7 +241,7 @@
 
     $('exportPilotBtn')?.addEventListener('click', () => {
       const a = document.createElement('a');
-      a.href = '/api/pilot_export';
+      a.href = window.compassoAuthUrl('/api/pilot_export');
       a.download = 'compasso-piloto-feedback.json';
       document.body.append(a);
       a.click();
