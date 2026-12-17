@@ -27,6 +27,7 @@ DIAL_CX = WIN_W // 2
 DIAL_CY = 82
 DIAL_R = 70
 ALBA_R = 38
+ALBA_BALLOON_ICON = Path(__file__).resolve().parent / '_internal' / 'web' / 'alba-notificacao.ico'
 ALBA_CY = 104
 TRANSPARENT_KEY = '#010203'
 
@@ -307,6 +308,23 @@ class _Win32TrayIcon:
         except Exception:
             return False
 
+    def _alba_balloon_icon(self):
+        """Ícone grande da Alba para os avisos (carregado uma vez; None se não houver o arquivo)."""
+        if getattr(self, '_alba_hicon', None) is not None:
+            return self._alba_hicon or None
+        self._alba_hicon = 0
+        try:
+            path = ALBA_BALLOON_ICON
+            if path.is_file():
+                u = C.WinDLL('user32')
+                u.LoadImageW.argtypes = [W.HINSTANCE, W.LPCWSTR, W.UINT, C.c_int, C.c_int, W.UINT]
+                u.LoadImageW.restype = W.HANDLE
+                h = u.LoadImageW(None, str(path), 1, 64, 64, 0x0010)  # IMAGE_ICON, LR_LOADFROMFILE
+                self._alba_hicon = h or 0
+        except Exception:
+            self._alba_hicon = 0
+        return self._alba_hicon or None
+
     def show_balloon(self, title, message):
         if os.name != 'nt' or not self.hwnd:
             return False
@@ -321,7 +339,12 @@ class _Win32TrayIcon:
             nid.uFlags = 0x0010  # NIF_INFO
             nid.szInfoTitle = str(title or 'Compasso Cognitivo')[:63]
             nid.szInfo = str(message or '')[:255]
-            nid.dwInfoFlags = 0x0001  # NIIF_INFO
+            alba = self._alba_balloon_icon()
+            if alba:
+                nid.hBalloonIcon = alba
+                nid.dwInfoFlags = 0x0004 | 0x0020  # NIIF_USER | NIIF_LARGE_ICON: carinha da Alba no aviso
+            else:
+                nid.dwInfoFlags = 0x0001  # NIIF_INFO
             return bool(s.Shell_NotifyIconW(1, C.byref(nid)))  # NIM_MODIFY
         except Exception:
             return False

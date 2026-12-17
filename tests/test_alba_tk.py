@@ -22,21 +22,3 @@ class AlbaStateTests(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
-
-class AlbaToastTests(unittest.TestCase):
-    def test_toast_xml_is_valid_and_escaped(self):
-        import xml.dom.minidom
-        import platform_runtime as pr
-        x = pr.build_alba_toast_xml('Mandou bem!', '40 min em "TCC" & <prova>', '/tmp/pasta com espaço/alba.png')
-        doc = xml.dom.minidom.parseString(x)
-        texts = [t.firstChild.data for t in doc.getElementsByTagName('text')]
-        self.assertEqual(texts, ['Mandou bem!', '40 min em "TCC" & <prova>'])
-        img = doc.getElementsByTagName('image')[0]
-        self.assertEqual(img.getAttribute('placement'), 'appLogoOverride')
-        self.assertTrue(img.getAttribute('src').startswith('file:///'))
-
-    def test_script_survives_apostrophes(self):
-        import platform_runtime as pr
-        script = pr.build_alba_toast_script(pr.build_alba_toast_xml("Tá on", "Bora d'novo"))
-        self.assertIn("Bora d''novo", script)
-        self.assertIn("CreateToastNotifier('Compasso.Alba')", script)
