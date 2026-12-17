@@ -178,6 +178,7 @@
         <path class="alba-mouth alba-mouth--worried" d="M54 84 Q60 79 66 84"/>
         <path class="alba-mouth alba-mouth--tired" d="M55 83 Q60 81 65 83"/>
         <path class="alba-mouth alba-mouth--cheer" d="M52 79 Q60 90 68 79 Z" fill="#1a2625"/>
+        <ellipse class="alba-mouth--talk" cx="60" cy="82.5" rx="4.2" ry="3.6" fill="#1a2625" stroke="none"/>
       </g>
     </g>
   </g>
@@ -256,9 +257,25 @@
     });
   }
 
+  let renderedSig = '';
+  let talkTimer = null;
+  function talk(seconds) {
+    const el = document.querySelector('#albaAvatar .alba');
+    if (!el) return;
+    el.classList.add('talking');
+    clearTimeout(talkTimer);
+    talkTimer = setTimeout(() => el.classList.remove('talking'), seconds * 1000);
+  }
   function render(msg) {
     const text = $('albaText');
     if (!text) return;
+    // Só redesenha (e anima) quando o recado muda: evita o texto "piscando" a cada segundo
+    const sig = [msg.text, msg.why ? 1 : 0, msg.ref ? 1 : 0, msg.vote ? 1 : 0, msg.dismissable ? 1 : 0].join('|');
+    if (sig === renderedSig) {
+      setMood(msg.mood, msg.needle);
+      return;
+    }
+    renderedSig = sig;
     text.textContent = msg.text;
     $('albaMore').hidden = !(msg.why || msg.ref);
     $('albaVote').hidden = !msg.vote;
@@ -268,6 +285,7 @@
     void bubble.offsetWidth;
     bubble.classList.add('alba-bubble--pop');
     setMood(msg.mood, msg.needle);
+    talk(Math.min(4.5, Math.max(1.2, String(msg.text || '').length * 0.045)));
   }
 
   /**

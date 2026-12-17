@@ -4302,3 +4302,10 @@ body.auth-active .alba-home { display: none !important; }
 /* ---------- Painel completo enxuto (Modo avançado desligado por padrão) ---------- */
 body:not(.advanced) .adv-only { display: none !important; }
 body.advanced .lean-only { display: none !important; }
+
+/* Alba falando: boca abre e fecha enquanto o recado aparece */
+.alba-mouth--talk { display: none; transform-box: fill-box; transform-origin: center; }
+.alba.talking .alba-mouth { display: none !important; }
+.alba.talking .alba-mouth--talk { display: inline; animation: alba-talk .28s ease-in-out infinite alternate; }
+@keyframes alba-talk { from { transform: scaleY(.25); } to { transform: scaleY(1.05); } }
+@media (prefers-reduced-motion: reduce) { .alba.talking .alba-mouth--talk { animation: none; } }

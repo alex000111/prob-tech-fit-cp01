@@ -15,11 +15,12 @@ import math
 import os
 from pathlib import Path
 import threading
+from collections import deque
 import time
 import tkinter as tk
 
 from alba_tk import AlbaFigure, state_for
-from platform_runtime import open_app_window, send_native_notification
+from platform_runtime import open_app_window
 
 WIN_W = 296
 WIN_H = 296
@@ -423,6 +424,12 @@ class DesktopClockWidget:
         self._say_hide_job = None
         self._last_coaching_id = None
         self._cheer_until = 0.0
+        # Alba falando no canto da tela (substitui o aviso do Windows e o cartão de validação)
+        self._speak_queue = deque()
+        self._speak_win = None
+        self._speak_fig = None
+        self._speak_info = None
+        self._speak_hide_job = None
 
     def start_in_thread(self):
         t = threading.Thread(target=self.run, daemon=True, name='CompassoDesktopWidget')
@@ -476,8 +483,8 @@ class DesktopClockWidget:
         elif action == 'test_alba':
             # Sempre pelo aviso do Windows, para conferir remetente e carinha da Alba
             self._cheer_until = time.monotonic() + 4.0
-            send_native_notification('Alba · Oi! Sou eu, a Alba 👋',
-                                     'É assim que eu vou falar com você, mesmo com o navegador aberto.')
+            self._alba_speak('Oi! Sou eu, a Alba 👋',
+                             'É assim que eu vou falar com você, mesmo com o navegador aberto.', mood='happy')
         elif action == 'toggle_style':
             self.style = 'clock' if self.style == 'alba' else 'alba'
             try:
@@ -895,7 +902,226 @@ class DesktopClockWidget:
         self.canvas.configure(cursor='hand2' if bz else 'fleur')
 
     def show_balloon(self, title, message):
-        return self.tray.show_balloon(title, message) if self.tray else False
+        """Recados do app (também de outras threads): a Alba fala no canto da tela."""
+        return self.alba_notify(title, message)
+
+    def alba_notify(self, title, message, alert=None, mood=None):
+        if not message and not title:
+            return False
+        self._speak_queue.append((str(title or ''), str(message or ''), alert, mood))
+        return True
+
+    def _drain_speak_queue(self):
+        while self._speak_queue:
+            title, message, alert, mood = self._speak_queue.popleft()
+            try:
+                self._alba_speak(title, message, alert=alert, mood=mood)
+            except Exception:
+                # Sem a janela da Alba, cai no aviso da bandeja do Windows
+                if self.tray:
+                    self.tray.show_balloon(title, message)
+
+    # ----- Alba falando no canto da tela -----
+    SPEAK_W = 404
+    SPEAK_BG = '#FBF0DE'
+    SPEAK_INK = '#1E2E2B'
+    SPEAK_MUTED = '#5E6B66'
+    SPEAK_EDGE = '#E2C9A6'
+
+    def _close_speak(self, dismiss_alert=False):
+        if self._speak_hide_job and self.root:
+            try:
+                self.root.after_cancel(self._speak_hide_job)
+            except Exception:
+                pass
+        self._speak_hide_job = None
+        info = self._speak_info or {}
+        if dismiss_alert and info.get('alert') and not info.get('voted'):
+            try:
+                self.store.dismiss_pending_alert_feedback(str(info['alert'].get('id') or ''))
+            except Exception:
+                pass
+        if self._speak_win:
+            try:
+                self._speak_win.destroy()
+            except Exception:
+                pass
+        self._speak_win = None
+        self._speak_fig = None
+        self._speak_info = None
+
+    def _schedule_speak_hide(self, seconds):
+        if self._speak_hide_job and self.root:
+            try:
+                self.root.after_cancel(self._speak_hide_job)
+            except Exception:
+                pass
+        self._speak_hide_job = self.root.after(int(seconds * 1000), self._close_speak)
+
+    @staticmethod
+    def _speak_round(c, x1, y1, x2, y2, r, **kw):
+        pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
+               x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+        return c.create_polygon(pts, smooth=True, **kw)
+
+    def _alba_speak(self, title, message, alert=None, mood=None):
+        if self._closing or not self.root or self.hidden_by_user:
+            return
+        title = str(title or '').strip()
+        if title.lower().startswith('alba ·'):
+            title = title.split('·', 1)[1].strip()
+        if title.lower() in ('compasso', 'compasso cognitivo', 'alba'):
+            title = ''
+        message = str(message or '').strip()
+        key = (message or title)[:160]
+        now = time.monotonic()
+        info = self._speak_info
+        if info and info.get('key') == key and now - info.get('at', 0) < 25:
+            # Mesmo recado (ex.: aviso + validação do mesmo alerta): só acrescenta 👍/👎
+            if alert and not info.get('alert'):
+                self._close_speak()
+            else:
+                return
+        self._close_speak()
+        if mood is None:
+            low = (title + ' ' + message).lower()
+            mood = 'cheer' if any(k in low for k in ('mandou bem', 'parabéns', 'segue assim', '🔥')) else (
+                'worried' if alert else 'happy')
+
+        W_ = self.SPEAK_W
+        alba_r = 30
+        bx1, by1, bx2 = 8, 8, W_ - 2 * alba_r - 34
+        pad = 16
+        win = tk.Toplevel(self.root)
+        win.overrideredirect(True)
+        win.configure(bg=TRANSPARENT_KEY)
+        try:
+            win.attributes('-topmost', True)
+            if os.name == 'nt':
+                win.attributes('-transparentcolor', TRANSPARENT_KEY)
+            win.attributes('-alpha', 0.0)
+        except Exception:
+            pass
+        c = tk.Canvas(win, width=W_, height=400, bg=TRANSPARENT_KEY, highlightthickness=0, bd=0)
+        c.pack()
+        y = by1 + pad - 2
+        text_w = bx2 - bx1 - 2 * pad - 14
+        if title:
+            t_id = c.create_text(bx1 + pad, y, text=title, anchor='nw', width=text_w,
+                                 fill=self.SPEAK_INK, font=('Segoe UI', 10, 'bold'))
+            y = c.bbox(t_id)[3] + 3
+        m_id = c.create_text(bx1 + pad, y, text=message, anchor='nw', width=text_w,
+                             fill=self.SPEAK_INK, font=('Segoe UI', 10))
+        y = c.bbox(m_id)[3] + 10
+        status_id = None
+        if alert:
+            status_id = c.create_text(bx1 + pad, y, text='Fez sentido pra você?', anchor='nw',
+                                      fill=self.SPEAK_MUTED, font=('Segoe UI', 8, 'bold'))
+            y += 20
+            btns = []
+            for i, (label, val, fill) in enumerate((('👍 Fez sentido', True, '#DCEFE3'), ('👎 Não fez', False, '#F6DEDB'))):
+                x1 = bx1 + pad + i * 112
+                tag = f'vote{i}'
+                self._speak_round(c, x1, y, x1 + 104, y + 26, 10, fill=fill, outline='', tags=(tag,))
+                c.create_text(x1 + 52, y + 13, text=label, fill=self.SPEAK_INK, font=('Segoe UI', 8, 'bold'), tags=(tag,))
+                c.tag_bind(tag, '<Button-1>', lambda _e, v=val: vote(v))
+                c.tag_bind(tag, '<Enter>', lambda _e: c.configure(cursor='hand2'))
+                c.tag_bind(tag, '<Leave>', lambda _e: c.configure(cursor=''))
+                btns.append(tag)
+            y += 34
+        by2 = max(y + pad - 8, by1 + 2 * alba_r + 22)
+        H = by2 + 10
+        c.configure(height=H)
+        bubble = self._speak_round(c, bx1, by1, bx2, by2, 18, fill=self.SPEAK_BG, outline=self.SPEAK_EDGE, width=1)
+        tail_y = by2 - alba_r - 6
+        tail = c.create_polygon(bx2 - 1, tail_y - 9, bx2 + 16, tail_y + 2, bx2 - 1, tail_y + 9,
+                                fill=self.SPEAK_BG, outline='')
+        c.tag_lower(tail)
+        c.tag_lower(bubble)
+        close_id = c.create_text(bx2 - 14, by1 + 13, text='✕', fill='#8A7A64', font=('Segoe UI', 9, 'bold'))
+        c.tag_bind(close_id, '<Button-1>', lambda _e: self._close_speak(dismiss_alert=True))
+        for item in ((m_id, t_id) if title else (m_id,)):
+            c.tag_bind(item, '<Double-Button-1>', lambda _e: (self._close_speak(), self._handle_action('open_panel')))
+
+        fig = AlbaFigure(c, W_ - alba_r - 12, by2 - alba_r - 2, alba_r, tag='speaker')
+        fig.set_state(mood, -32.0 if mood == 'worried' else 0.0)
+        fig.needle = fig.needle_target
+        talk_s = min(5.0, max(1.6, len(message) * 0.045))
+        fig.talk(talk_s)
+        if self.alba:
+            self.alba.talk(talk_s)
+
+        info = dict(key=key, at=now, alert=alert, voted=False)
+
+        def vote(accurate):
+            if info['voted'] or not alert:
+                return
+            info['voted'] = True
+            try:
+                self.store.record_alert_feedback({
+                    'alert_id': str(alert.get('id') or ''),
+                    'protocol': str(alert.get('protocol') or 'general'),
+                    'title': str(alert.get('title') or '')[:90],
+                    'message': str(alert.get('message') or '')[:220],
+                    'accurate': accurate,
+                    'source': 'desktop_toast',
+                })
+            except Exception:
+                pass
+            if status_id:
+                c.itemconfigure(status_id, text='Valeu! Vou lembrar disso.' if accurate else 'Foi mal! Vou ajustar pra errar menos.',
+                                fill='#2E7D5B' if accurate else '#B5483A')
+            for tag in ('vote0', 'vote1'):
+                c.itemconfigure(tag, state='hidden')
+            fig.set_state('cheer' if accurate else 'neutral', 0.0)
+            fig.talk(1.4)
+            self._schedule_speak_hide(1.8)
+
+        win.update_idletasks()
+        _, _, wr, wb = _get_work_area()
+        x = max(8, wr - W_ - 14)
+        y0 = max(8, wb - H - 14)
+        win.geometry(f'{W_}x{H}+{x}+{y0}')
+        if os.name == 'nt':
+            try:
+                u = C.WinDLL('user32')
+                hwnd_t = int(win.winfo_id())
+                parent = u.GetParent(hwnd_t)
+                if parent:
+                    hwnd_t = int(parent)
+                ex = u.GetWindowLongW(hwnd_t, -20)
+                # WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE: não aparece na barra de tarefas nem rouba o foco
+                u.SetWindowLongW(hwnd_t, -20, ex | 0x00000080 | 0x08000000)
+            except Exception:
+                pass
+        self._speak_win, self._speak_fig, self._speak_info = win, fig, info
+
+        def fade(a=0.0):
+            if self._speak_win is not win:
+                return
+            a = min(0.98, a + 0.14)
+            try:
+                win.attributes('-alpha', a)
+            except Exception:
+                return
+            if a < 0.98:
+                win.after(24, lambda: fade(a))
+
+        def animate():
+            if self._speak_win is not win:
+                return
+            try:
+                fig.animate()
+            except Exception:
+                return
+            win.after(50, animate)
+
+        hold = 30 if alert else 12
+        c.bind('<Enter>', lambda _e: self._speak_hide_job and self.root.after_cancel(self._speak_hide_job))
+        c.bind('<Leave>', lambda _e: info['voted'] or self._schedule_speak_hide(6))
+        fade()
+        animate()
+        self._schedule_speak_hide(hold)
 
     # ----- Native Floating Alert Accuracy Card (Acertou / Errou) -----
     def _close_alert_toast(self):
@@ -1205,7 +1431,8 @@ class DesktopClockWidget:
             pend = self.store.pending_alert_feedback
             pend = dict(pend) if pend else None
             if pend and pend.get('id') and pend.get('id') != self._last_toast_alert_id:
-                self._show_alert_feedback_toast(pend)
+                self._last_toast_alert_id = pend.get('id')
+                self._alba_speak(pend.get('title') or '', pend.get('message') or '', alert=pend)
         except Exception:
             pass
 
@@ -1571,12 +1798,8 @@ class DesktopClockWidget:
         message = co.get('message') or ''
         title = co.get('title') or 'Alba · Compasso'
         mood = 'cheer' if kind == 'praise' else 'worried'
-        # Área de trabalho à vista: a Alba fala no balão ao lado dela.
-        # Com outra janela na frente (navegador, editor): aviso do Windows com a Alba como remetente.
-        if self.style == 'alba' and self._desktop_in_view():
-            self._alba_say(message or title, mood=mood)
-        elif not send_native_notification(title, message) and self.style == 'alba':
-            self._alba_say(message or title, mood=mood)
+        # A Alba aparece no canto da tela e fala (por cima do navegador, sem aviso do Windows)
+        self._alba_speak(title, message, mood=mood)
 
     def _desktop_in_view(self):
         """True quando a janela da frente é a área de trabalho, a barra de tarefas ou o próprio Compasso."""
@@ -1607,6 +1830,7 @@ class DesktopClockWidget:
         self._redraw_clock()
         self._check_pilot_feedback()
         self._check_alba_messages()
+        self._drain_speak_queue()
         if os.name == 'nt' and self.hwnd and not self.hidden_by_user:
             # Garante que Win+D nao suma com o relogio e que nunca cubra outras janelas
             u = C.WinDLL('user32')

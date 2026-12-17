@@ -46,6 +46,8 @@ class AlbaFigure:
         self._next_blink = self._t0 + 3.0
         self._blink_until = 0.0
         self._hop_until = 0.0
+        self._talk_until = 0.0
+        self._talk_open = False
         self.animated = True
         self._draw()
         self._apply_mood()
@@ -106,6 +108,7 @@ class AlbaFigure:
             'worried': c.create_line(*self._pts([(54, 84), (60, 79), (66, 84)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
             'tired': c.create_line(*self._pts([(55, 83), (60, 81), (65, 83)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
             'cheer': c.create_polygon(*self._pts([(52, 79), (56, 86), (60, 88), (64, 86), (68, 79)]), smooth=True, fill=INK, outline='', tags=self.tags),
+            'talk': self._oval(60, 82.5, 4.2, 3.6, fill=INK, outline=''),
         }
         self._place_needle()
 
@@ -130,8 +133,11 @@ class AlbaFigure:
             self.c.itemconfigure(item, state='hidden' if (tired or blinking) else 'normal')
         for item in self.eyes_closed:
             self.c.itemconfigure(item, state='normal' if (tired or blinking) else 'hidden')
+        # Falando: alterna boca aberta / fechada
+        shown = 'talk' if self._talk_open else self.mood
         for name, item in self.mouths.items():
-            self.c.itemconfigure(item, state='normal' if name == self.mood else 'hidden')
+            visible = name == shown or (shown == 'talk' and name == 'talk')
+            self.c.itemconfigure(item, state='normal' if visible else 'hidden')
 
     def set_state(self, mood=None, needle=None):
         if mood in MOODS and mood != self.mood:
@@ -141,6 +147,10 @@ class AlbaFigure:
             self._apply_mood()
         if needle is not None:
             self.needle_target = float(needle)
+
+    def talk(self, seconds):
+        """Mexe a boca por alguns segundos (enquanto o recado aparece)."""
+        self._talk_until = max(self._talk_until, time.monotonic() + max(0.0, float(seconds)))
 
     def set_visible(self, visible):
         self.c.itemconfigure(self.tag, state='normal' if visible else 'hidden')
@@ -171,6 +181,10 @@ class AlbaFigure:
             self._apply_mood()
         elif self._blink_until and now >= self._blink_until:
             self._blink_until = 0.0
+            self._apply_mood()
+        talk_open = now < self._talk_until and int(t * 7.5) % 2 == 0
+        if talk_open != self._talk_open:
+            self._talk_open = talk_open
             self._apply_mood()
         self._place_needle()
 
