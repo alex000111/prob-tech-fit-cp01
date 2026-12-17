@@ -918,8 +918,8 @@ class Store:
             self.coaching_cooldown = now
             self.coaching = dict(
                 id=int(time.time()), kind='support',
-                title='Alba · Deu uma desviada?',
-                message=f'Você saiu de "{origin}" depois de uns {work_min} min. Travou? Volta com um passo pequeno de 10 min.',
+                title='Alba · Tudo certo por aí?',
+                message=f'Você estava em "{origin}" há uns {work_min} min e mudou de rumo. Se quiser voltar, um passinho de 10 min já ajuda.',
                 from_context=origin, to_context=st['title'], seconds=round(st['seconds']),
             )
         elif st['object_seconds'] >= 20 and now - self.coaching_cooldown > 180:
@@ -928,8 +928,8 @@ class Store:
             label = cam.get('object_label') or 'celular'
             self.coaching = dict(
                 id=int(time.time()), kind='object_alert',
-                title='Alba · Olha o celular aí',
-                message=f'Parece que o {label} tá roubando a cena. Vira ele pra baixo e volta pro foco?',
+                title='Alba · Tudo bem por aí?',
+                message=f'Parece que o {label} chamou sua atenção. Quando der, que tal voltar pro que você estava fazendo?',
                 from_context=st['last_work_title'] or 'Sessão ativa',
                 to_context=f'Objeto ({label})', seconds=20,
             )
@@ -1031,8 +1031,8 @@ class Store:
                     self._fire_bg_intervention(
                         now,
                         protocol='stuck',
-                        title='Alba · Celular de novo?',
-                        message='Tá olhando pra baixo faz um tempinho. Vira o celular e volta pra tela.',
+                        title='Alba · Tudo bem por aí?',
+                        message='Notei você olhando pra baixo faz um tempinho, talvez o celular. Quando der, bora voltar pra tela?',
                         cite='Leroy (2009) · Resíduo de Atenção',
                     )
             else:
@@ -1055,8 +1055,8 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='recall',
-                title='Alba · Voltou!',
-                message='Antes de reler tudo, tenta lembrar em 1 min onde tinha parado.',
+                title='Alba · Que bom que voltou!',
+                message='Antes de reler tudo, tenta lembrar por 1 minutinho onde você tinha parado.',
                 cite='Roediger & Karpicke (2006) · Dunlosky et al. (2013)',
             )
             return
@@ -1068,8 +1068,8 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='fatigue',
-                title='Alba · Hora de uma pausa',
-                message=f'Já são uns {mins} min direto. Levanta 5 minutinhos que rende mais depois.',
+                title='Alba · Que tal uma pausa?',
+                message=f'Você já está há uns {mins} min focado, mandou bem! Uns 5 minutinhos de pausa agora ajudam a render mais depois.',
                 cite='Albulescu et al. (2022, PLOS ONE) · Yerkes-Dodson',
             )
             return
@@ -1080,8 +1080,8 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='fragmentation',
-                title='Alba · Muita troca de janela',
-                message=f'{cnt} trocas de aplicativo em 10 min. Escolhe uma coisa só e fecha o resto?',
+                title='Alba · Muita coisa ao mesmo tempo?',
+                message=f'Vi você alternando bastante entre as janelas ({cnt} vezes em 10 min). Se ajudar, que tal escolher uma tarefa pra focar agora?',
                 cite='Leroy (2009) · Efeito Zeigarnik',
             )
             return
@@ -1092,8 +1092,8 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='stuck',
-                title='Alba · Travou?',
-                message=f'Saiu de {origin} para {app_name}. Tenta um passo pequeno de 5 min, costuma destravar.',
+                title='Alba · Precisa de uma mãozinha?',
+                message=f'Você saiu de {origin} para {app_name}. Se a tarefa empacou, começar por um pedacinho de 5 min costuma destravar.',
                 cite='Sweller (1988) · Zimmerman (2002)',
             )
 

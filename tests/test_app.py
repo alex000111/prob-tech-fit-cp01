@@ -389,7 +389,7 @@ class ContinuousVisionDaemonTest(unittest.TestCase):
         self.store._evaluate_background_mentor(now+4.0,4.0,sample,'work')
         pend=self.store.bg_mentor['pending']
         self.assertIsNotNone(pend)
-        self.assertIn('celular',pend['title'].lower())
+        self.assertIn('celular',pend['message'].lower())
 
 
 class PilotFeedbackTests(unittest.TestCase):

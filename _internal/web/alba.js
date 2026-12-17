@@ -53,37 +53,37 @@
   const LINES = {
     fatigue: {
       mood: 'tired', needle: 0,
-      say: ['Ei, já tá há {min} direto. Bora levantar uns 5 minutinhos?', 'Pausa rápida? 5 min agora rendem mais do que insistir cansado.'],
+      say: ['Você já está há {min} focado, mandou bem! Que tal uns 5 minutinhos de pausa?', 'Uma pausinha de 5 min agora ajuda a render mais depois.'],
       why: 'Pausas curtas diminuem o cansaço e ajudam você a manter o rendimento até o fim do estudo. Uma revisão de 2022 juntou dezenas de pesquisas sobre isso.',
       ref: 'breaks', practice: 'fatigue', vote: true,
     },
     fragmentation: {
       mood: 'worried', needle: 40,
-      say: ['Muita troca de janela por aqui ({n} em 10 min). Escolhe uma coisa só e fecha o resto?', 'Tá pulando de aba em aba. Que tal focar numa coisa por 10 min?'],
+      say: ['Vi você alternando bastante entre as janelas ({n} em 10 min). Se ajudar, que tal escolher uma tarefa pra focar agora?', 'Muita coisa aberta ao mesmo tempo? Se quiser, escolhe uma e eu te acompanho.'],
       why: 'Cada vez que você troca de tarefa, um pedacinho da atenção fica preso na anterior. Os pesquisadores chamam isso de "resíduo de atenção". Ficar numa coisa só deixa você mais rápido.',
       ref: 'residue', practice: 'fragmentation', vote: true,
     },
     stuck: {
       mood: 'worried', needle: -35,
-      say: ['Parece que travou aí. Tenta só um passo pequeno de 5 min. Funciona!', 'Parece que deu uma travada. Divide em um pedaço bem pequeno e vai.'],
+      say: ['Se a tarefa empacou, começar por um pedacinho de 5 min costuma ajudar.', 'Às vezes trava mesmo. Que tal dividir em um passo bem pequeno?'],
       why: 'Quando o problema parece grande demais, a cabeça sobrecarrega e dá vontade de fugir para outra coisa. Quebrar em um passo menor alivia essa carga.',
       ref: 'load', practice: 'stuck', vote: true,
     },
     recall: {
       mood: 'happy', needle: 0,
-      say: ['Voltou! Antes de reler tudo, tenta lembrar em 1 min onde parou.', 'Bem-vindo de volta! Lembra de cabeça onde tinha parado?'],
+      say: ['Que bom que voltou! Antes de reler tudo, tenta lembrar por 1 minutinho onde parou.', 'Bem-vindo de volta! Lembra de cabeça onde tinha parado?'],
       why: 'Puxar a informação da memória fixa mais o conteúdo do que só reler. É uma das técnicas de estudo com mais evidência.',
       ref: 'retrieval', practice: 'recall', vote: true,
     },
     phone: {
       mood: 'worried', needle: 160,
-      say: ['Celular de novo? 👀 Vira ele pra baixo e volta pra tela.', 'Opa, olhando pra baixo faz um tempinho. Bora voltar?'],
+      say: ['Parece que o celular chamou sua atenção. Quando der, bora voltar pra tela?', 'Tudo bem por aí? Quando quiser, a gente retoma.'],
       why: 'Dar uma checada rápida no celular parece inofensivo, mas a cabeça leva um tempo para voltar inteira para a tarefa.',
       ref: 'residue', vote: true,
     },
     distraction: {
       mood: 'worried', needle: -40,
-      say: ['Deu uma desviada faz {min}. Volta com uma meta pequena de 10 min?', 'Deu uma desviada, né? Tudo bem. Bora retomar devagarinho.'],
+      say: ['Tudo certo por aí? Se quiser voltar, um passinho de 10 min já ajuda.', 'Mudou de rumo? Sem problema. Quando quiser, a gente retoma com calma.'],
       why: 'Escolher uma meta pequena e clara ajuda a voltar para a tarefa sem depender só de força de vontade.',
       ref: 'srl', practice: 'stuck', vote: true,
     },
@@ -446,7 +446,7 @@
     if (!active) return { text: `${greet()}, ${user}! Quando quiser, é só começar.`, mood: 'neutral', needle: 0, dismissable: false };
     if (st.paused) return { text: 'Pausa merecida. Tô te esperando aqui.', mood: 'tired', needle: 0, dismissable: false };
     const cat = st.category;
-    if (cat === 'distraction') return { text: `Hmm, ${friendly(st.live?.app) || 'isso aí'} não parece ser o foco… Bora voltar?`, mood: 'worried', needle: -38, dismissable: false };
+    if (cat === 'distraction') return { text: `Dando uma pausa em ${friendly(st.live?.app) || 'outra coisa'}? Quando quiser, a gente volta.`, mood: 'worried', needle: -38, dismissable: false };
     if (cat === 'focus' || cat === 'study') return { text: 'No foco. Tô contigo! 🧭', mood: 'happy', needle: 0, dismissable: false };
     return { text: 'Acompanhando seu ritmo. Usa o PC normal que eu aprendo.', mood: 'neutral', needle: 10, dismissable: false };
   }
