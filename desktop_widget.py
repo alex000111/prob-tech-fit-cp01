@@ -26,6 +26,8 @@ WIN_H = 296
 DIAL_CX = WIN_W // 2
 DIAL_CY = 82
 DIAL_R = 70
+ALBA_R = 38
+ALBA_CY = 104
 TRANSPARENT_KEY = '#010203'
 
 ALPHA_REST = 0.66
@@ -728,11 +730,12 @@ class DesktopClockWidget:
 
     def _draw_alba_face(self):
         c = self.canvas
-        self.alba = AlbaFigure(c, DIAL_CX, DIAL_CY + 2, 62, tag='alba_fig', extra_tags=('dial',))
+        # Alba compacta (~90 px), perto dos controles que aparecem no hover
+        self.alba = AlbaFigure(c, DIAL_CX, ALBA_CY, ALBA_R, tag='alba_fig', extra_tags=('dial',))
         # Etiqueta discreta com o tempo da sessão (some quando os controles aparecem)
-        self._round_rect(DIAL_CX - 62, 152, DIAL_CX + 62, 174, 11, fill=COL_PILL_BG, outline=COL_PILL_BORDER, width=1, tags=('dial', 'rest_ui'))
-        self._alba_dot = c.create_oval(DIAL_CX - 52, 160, DIAL_CX - 46, 166, fill=COL_MUTED, outline='', tags=('dial', 'rest_ui'))
-        self._alba_label = c.create_text(DIAL_CX + 4, 163, text='Clique 2x para abrir', fill=COL_IVORY, font=('Segoe UI', 8, 'bold'), tags=('dial', 'rest_ui'))
+        self._round_rect(DIAL_CX - 46, 150, DIAL_CX + 46, 168, 9, fill=COL_PILL_BG, outline=COL_PILL_BORDER, width=1, tags=('dial', 'rest_ui'))
+        self._alba_dot = c.create_oval(DIAL_CX - 38, 156, DIAL_CX - 33, 161, fill=COL_MUTED, outline='', tags=('dial', 'rest_ui'))
+        self._alba_label = c.create_text(DIAL_CX + 4, 159, text='2 cliques: abrir', fill=COL_IVORY, font=('Segoe UI', 7, 'bold'), tags=('dial', 'rest_ui'))
 
     def _draw_clock_face(self):
         c = self.canvas
@@ -1167,8 +1170,8 @@ class DesktopClockWidget:
         if self._closing or not self.root:
             return
         try:
-            with self.store.lock:
-                pend = dict(self.store.pending_alert_feedback) if self.store.pending_alert_feedback else None
+            pend = self.store.pending_alert_feedback
+            pend = dict(pend) if pend else None
             if pend and pend.get('id') and pend.get('id') != self._last_toast_alert_id:
                 self._show_alert_feedback_toast(pend)
         except Exception:
@@ -1176,9 +1179,17 @@ class DesktopClockWidget:
 
         now_m = time.monotonic()
         if now_m - self._last_pilot_check >= 10.0:
+            # Só consulta se a trava estiver livre; senão tenta de novo no próximo ciclo
+            if not self.store.lock.acquire(timeout=0.02):
+                return
             self._last_pilot_check = now_m
             try:
                 pf = self.store.pilot_feedback_status()
+            except Exception:
+                pf = {}
+            finally:
+                self.store.lock.release()
+            try:
                 if pf.get('survey_due') and not self._survey_auto_opened and self._survey_win is None:
                     self._open_pilot_survey_popup(manual=False)
             except Exception:
@@ -1260,28 +1271,65 @@ class DesktopClockWidget:
         y2 = DIAL_CY + length * math.sin(rad)
         self.canvas.coords(item_id, x1, y1, x2, y2)
 
+    def _snapshot(self):
+        """Lê o estado do Compasso sem nunca travar a interface.
+
+        Se a trava estiver ocupada (ex.: o painel calculando o relatório), usa a última leitura.
+        A soma do tempo da sessão vai ao banco só a cada 2 s; entre leituras, avança pelo relógio.
+        """
+        last = getattr(self, '_last_snap', None) or (False, False, {}, 0.0, 0.0, {})
+        mono = time.monotonic()
+        lock = self.store.lock
+        if not lock.acquire(timeout=0.02):
+            return self._advance_snapshot(last, mono)
+        try:
+            active = bool(self.store.active)
+            paused = bool(self.store.paused)
+            live = dict(self.store.live or {})
+            sid = self.store.active
+            if sid and (sid != getattr(self, '_elapsed_sid', None) or mono - getattr(self, '_elapsed_at', 0.0) >= 2.0):
+                elapsed = float(self.store.db.execute(
+                    'SELECT COALESCE(SUM(seconds),0) FROM samples WHERE session_id=?', (sid,)
+                ).fetchone()[0])
+                goal_row = self.store.db.execute('SELECT goal FROM sessions WHERE id=?', (sid,)).fetchone()
+                self._goal = float(goal_row[0]) if goal_row and goal_row[0] else 0.0
+                self._elapsed_sid, self._elapsed_at, self._elapsed_base = sid, mono, elapsed
+            elif sid:
+                elapsed = self._advance_elapsed(paused, mono)
+            else:
+                elapsed = 0.0
+                self._elapsed_sid = None
+            if hasattr(self.store, 'vision_daemon_status'):
+                self._vd_st = self.store.vision_daemon_status()
+            if self.style == 'alba':
+                try:
+                    self._live_category = self.store.live_category() if active else None
+                except Exception:
+                    self._live_category = None
+            snap = (active, paused, live, elapsed, getattr(self, '_goal', 0.0), getattr(self, '_vd_st', {}))
+        except Exception:
+            snap = last
+        finally:
+            lock.release()
+        self._last_snap = snap
+        return snap
+
+    def _advance_elapsed(self, paused, mono):
+        base = getattr(self, '_elapsed_base', 0.0)
+        if paused:
+            return base
+        return base + max(0.0, mono - getattr(self, '_elapsed_at', mono))
+
+    def _advance_snapshot(self, last, mono):
+        active, paused, live, _elapsed, goal, vd = last
+        elapsed = self._advance_elapsed(paused, mono) if active else 0.0
+        return active, paused, live, elapsed, goal, vd
+
     def _redraw_clock(self):
         if self._closing or not self.canvas:
             return
         now = D.datetime.now()
-        try:
-            with self.store.lock:
-                active = bool(self.store.active)
-                paused = bool(self.store.paused)
-                live = dict(self.store.live or {})
-                elapsed = float(
-                    self.store.db.execute(
-                        'SELECT COALESCE(SUM(seconds),0) FROM samples WHERE session_id=?',
-                        (self.store.active,),
-                    ).fetchone()[0]
-                ) if self.store.active else 0.0
-                goal_row = self.store.db.execute(
-                    'SELECT goal FROM sessions WHERE id=?', (self.store.active,)
-                ).fetchone() if self.store.active else None
-                goal = float(goal_row[0]) if goal_row and goal_row[0] else 0.0
-                vd_st = self.store.vision_daemon_status() if hasattr(self.store, 'vision_daemon_status') else {}
-        except Exception:
-            active, paused, live, elapsed, goal, vd_st = False, False, {}, 0.0, 0.0, {}
+        active, paused, live, elapsed, goal, vd_st = self._snapshot()
 
         cam_en = bool(vd_st.get('enabled'))
         cam_alive = bool(vd_st.get('worker_alive')) and vd_st.get('status') in ('tracking', 'searching')
@@ -1364,11 +1412,7 @@ class DesktopClockWidget:
     def _redraw_alba(self, active, paused, live, elapsed, now):
         if not self.alba:
             return
-        try:
-            with self.store.lock:
-                category = self.store.live_category() if active else None
-        except Exception:
-            category = None
+        category = getattr(self, '_live_category', None) if active else None
         idle_s = float(live.get('idle') or 0)
         mood, needle = state_for(active, paused, category, idle_s, cheering=time.monotonic() < self._cheer_until)
         self.alba.set_state(mood, needle)
@@ -1393,7 +1437,7 @@ class DesktopClockWidget:
 
         # Etiqueta de repouso: tempo da sessão (ou hora local)
         if self.hands_session or not active:
-            label = now.strftime('%H:%M') if active else 'Clique 2x para abrir'
+            label = now.strftime('%H:%M') if active else '2 cliques: abrir'
         else:
             s_int = int(elapsed)
             h, m, sec = s_int // 3600, (s_int // 60) % 60, s_int % 60
@@ -1461,11 +1505,11 @@ class DesktopClockWidget:
         win.update_idletasks()
         w, h = win.winfo_reqwidth(), win.winfo_reqheight()
         wx, wy = self.root.winfo_x(), self.root.winfo_y()
-        x = wx + DIAL_CX - DIAL_R - w - 6
-        y = wy + DIAL_CY - h // 2
+        x = wx + DIAL_CX - ALBA_R - w - 8
+        y = wy + ALBA_CY - h // 2
         if x < 8:  # sem espaço à esquerda: embaixo da Alba
             x = max(8, wx + DIAL_CX - w // 2)
-            y = wy + DIAL_CY + DIAL_R + 26
+            y = wy + ALBA_CY + ALBA_R + 30
         win.geometry(f'{w}x{h}+{int(x)}+{int(max(8, y))}')
         if os.name == 'nt':
             try:
@@ -1489,15 +1533,15 @@ class DesktopClockWidget:
         if not co or not co.get('id') or co.get('id') == self._last_coaching_id:
             return
         self._last_coaching_id = co.get('id')
-        if self.style != 'alba':
-            return
         kind = co.get('kind')
         if kind == 'praise':
             self._cheer_until = time.monotonic() + 6.0
-            mood = 'cheer'
-        else:
-            mood = 'worried'
-        self._alba_say(co.get('message') or co.get('title') or '', mood=mood)
+        message = co.get('message') or ''
+        title = co.get('title') or 'Alba · Compasso'
+        # Notificação do Windows: aparece por cima do navegador e fica na central de notificações.
+        # Onde não há notificação nativa (macOS/Linux neste widget), a Alba fala num balão.
+        if not self.show_balloon(title, message) and self.style == 'alba':
+            self._alba_say(message or title, mood='cheer' if kind == 'praise' else 'worried')
 
     def _tick(self):
         if self._closing or not self.root:

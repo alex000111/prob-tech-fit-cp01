@@ -5,6 +5,7 @@ import argparse
 import ctypes as C
 from contextlib import closing
 import datetime as D
+import functools
 import hashlib
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 import json
@@ -154,6 +155,7 @@ def detect_smart_pause(app, title):
     return dict(active=False, reason='', label='')
 
 
+@functools.lru_cache(maxsize=8192)
 def classify_window_context(app, title, explicit):
     if explicit in ('focus', 'study'):
         return 'work', 'Foco confirmado'
@@ -181,7 +183,11 @@ def classify_window_context(app, title, explicit):
 
 
 def infer_behavioral_role(app, title, explicit):
-    return classify_window_context(app, title, explicit)[0]
+    return classify_window_context(str(app or ''), str(title or ''), explicit)[0]
+
+
+def next_day(day):
+    return (D.date.fromisoformat(day) + D.timedelta(days=1)).isoformat()
 
 
 def window_key(app, title):
@@ -296,8 +302,12 @@ class Store:
                 for name, kind in session_missing.items():
                     self.db.execute(f'ALTER TABLE sessions ADD COLUMN {name} {kind}')
                 self.db.execute('PRAGMA user_version=3')
+        # Consultas por dia usam intervalo de ts (com índice) em vez de substr(), que varre a tabela toda
+        self.db.execute('CREATE INDEX IF NOT EXISTS idx_samples_ts ON samples(ts)')
+        self.db.execute('CREATE INDEX IF NOT EXISTS idx_samples_session ON samples(session_id)')
         self.db.execute("UPDATE sessions SET status='interrupted', ended=? WHERE ended IS NULL", (self.now(),))
         self.db.commit()
+        self._longitudinal_cache = None
         self.active = None
         self.paused = False
         self.camera = {}
@@ -1102,8 +1112,8 @@ class Store:
             D.date.fromisoformat(day)
         except ValueError:
             raise ValueError('Data inválida')
-        query = 'SELECT * FROM samples WHERE substr(ts,1,10)=?'
-        params = [day]
+        query = 'SELECT * FROM samples WHERE ts>=? AND ts<?'
+        params = [day, next_day(day)]
         if session_id is not None:
             query += ' AND session_id=?'
             params.append(session_id)
@@ -1357,11 +1367,27 @@ class Store:
 
     def longitudinal_summary(self, days=14):
         days = max(3, min(30, int(days or 14)))
+        with self.lock:
+            sig = (
+                days, D.date.today().isoformat(),
+                self.db.execute('SELECT MAX(rowid) FROM categories').fetchone()[0],
+                self.db.execute('SELECT MAX(rowid) FROM window_categories').fetchone()[0],
+                self.db.execute('SELECT COUNT(*) FROM reflections').fetchone()[0],
+                self.db.execute('SELECT COUNT(*) FROM intervention_feedback').fetchone()[0],
+            )
+            cached = self._longitudinal_cache
+            if cached and cached[1] == sig and time.monotonic() - cached[0] < 60:
+                return cached[2]
+        result = self._longitudinal_summary(days)
+        self._longitudinal_cache = (time.monotonic(), sig, result)
+        return result
+
+    def _longitudinal_summary(self, days):
         cutoff = (D.date.today() - D.timedelta(days=days - 1)).isoformat()
         with self.lock:
             rows = [dict(r) for r in self.db.execute(
                 'SELECT substr(ts,1,10) AS day, session_id, ts, seconds, app, window_title, window_key '
-                'FROM samples WHERE substr(ts,1,10)>=? ORDER BY id',
+                'FROM samples WHERE ts>=? ORDER BY id',
                 (cutoff,),
             )]
             category_map = dict(self.db.execute('SELECT app,category FROM categories'))
@@ -2099,7 +2125,7 @@ class Handler(SimpleHTTPRequestHandler):
                 with self.server.store.lock:
                     return self.respond([
                         dict(r) for r in self.server.store.db.execute(
-                            'SELECT * FROM samples WHERE substr(ts,1,10)=? ORDER BY id', (day,)
+                            'SELECT * FROM samples WHERE ts>=? AND ts<? ORDER BY id', (day, next_day(day))
                         )
                     ])
             except ValueError:
