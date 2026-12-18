@@ -28,7 +28,7 @@
         '20–40s · Solte os ombros, desencoste as mãos do teclado e alongue pescoço e punhos.',
         '40–60s · Faça 3 respirações lentas (4s inspirar · 4s segurar · 4s soltar) antes de decidir voltar ou descansar 10 min.',
       ],
-      secondaryAction: { label: 'Abrir Respiração Alba (1 min)', action: 'breathe' },
+      secondaryAction: { label: 'Abrir respiração guiada (1 min)', action: 'breathe' },
       notePlaceholder: 'Opcional: como está sua energia agora? (ex.: "preciso de 10 min de descanso")',
     },
     fragmentation: {
@@ -264,7 +264,7 @@
 
       const breatheBtn = document.createElement('button');
       breatheBtn.type = 'button';
-      breatheBtn.textContent = 'Abrir Respiração Alba (1 min)';
+      breatheBtn.textContent = 'Abrir respiração guiada (1 min)';
       breatheBtn.onclick = () => {
         $('mentorDialog')?.close();
         document.querySelector('[data-sessao="1"]')?.click();
@@ -413,7 +413,7 @@
   async function notifyNative(title, message, force = false, protocol = '') {
     const bridge = window.__compassoBridge;
     if (!bridge?.api) return;
-    // Notificação do sistema na voz da Alba (curta e informal); detalhes ficam no painel
+    // Notificação do sistema na voz do Tico (curta e informal); detalhes ficam no painel
     const alba = window.Alba?.nativeText?.(protocol || activeProtocolId, message);
     if (alba) {
       title = alba.title;
@@ -423,7 +423,7 @@
       await bridge.api('mentor_notify', {
         title,
         message,
-        subtitle: 'Alba · Compasso',
+        subtitle: 'Tico · Compasso',
         protocol: protocol || activeProtocolId || 'general',
         force,
       });

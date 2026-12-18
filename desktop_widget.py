@@ -207,7 +207,7 @@ class _Win32TrayIcon:
                 (self.CMD_OPEN_VOICE, 'Voz & Diálogo'),
                 (self.CMD_OPEN_REPORT, 'Desempenho & Relatório'),
                 (self.CMD_PILOT_SURVEY, '★ Avaliar piloto (1 hora)'),
-                (self.CMD_TEST_ALBA, 'Testar recado da Alba'),
+                (self.CMD_TEST_ALBA, 'Testar recado do Tico'),
                 (0, None),
                 (self.CMD_TOP_RIGHT, 'Reposicionar no canto superior direito'),
                 (self.CMD_TOGGLE_PAUSE, 'Pausar / Retomar Monitoramento'),
@@ -310,7 +310,7 @@ class _Win32TrayIcon:
             return False
 
     def _alba_balloon_icon(self):
-        """Ícone grande da Alba para os avisos (carregado uma vez; None se não houver o arquivo)."""
+        """Ícone grande do Tico para os avisos (carregado uma vez; None se não houver o arquivo)."""
         if getattr(self, '_alba_hicon', None) is not None:
             return self._alba_hicon or None
         self._alba_hicon = 0
@@ -343,7 +343,7 @@ class _Win32TrayIcon:
             alba = self._alba_balloon_icon()
             if alba:
                 nid.hBalloonIcon = alba
-                nid.dwInfoFlags = 0x0004 | 0x0020  # NIIF_USER | NIIF_LARGE_ICON: carinha da Alba no aviso
+                nid.dwInfoFlags = 0x0004 | 0x0020  # NIIF_USER | NIIF_LARGE_ICON: carinha do Tico no aviso
             else:
                 nid.dwInfoFlags = 0x0001  # NIIF_INFO
             return bool(s.Shell_NotifyIconW(1, C.byref(nid)))  # NIM_MODIFY
@@ -424,7 +424,7 @@ class DesktopClockWidget:
         self._say_hide_job = None
         self._last_coaching_id = None
         self._cheer_until = 0.0
-        # Alba falando no canto da tela (substitui o aviso do Windows e o cartão de validação)
+        # Tico falando no canto da tela (substitui o aviso do Windows e o cartão de validação)
         self._speak_queue = deque()
         self._speak_win = None
         self._speak_fig = None
@@ -481,9 +481,9 @@ class DesktopClockWidget:
             self.hands_session = not self.hands_session
             self._redraw_clock()
         elif action == 'test_alba':
-            # Sempre pelo aviso do Windows, para conferir remetente e carinha da Alba
+            # Recado de teste, para conferir o Tico falando no canto da tela
             self._cheer_until = time.monotonic() + 4.0
-            self._alba_speak('Oi! Sou eu, a Alba 👋',
+            self._alba_speak('Oi! Sou eu, o Tico 👋',
                              'É assim que eu vou falar com você, mesmo com o navegador aberto.', mood='happy')
         elif action == 'toggle_style':
             self.style = 'clock' if self.style == 'alba' else 'alba'
@@ -736,12 +736,12 @@ class DesktopClockWidget:
         self._ctx_menu = tk.Menu(self.root, tearoff=0, bg='#162523', fg=COL_IVORY, activebackground='#2C4540', activeforeground='#FFFDF8')
         self._ctx_menu.add_command(label='Abrir Painel Completo', command=lambda: self._handle_action('open_panel'))
         self._ctx_menu.add_command(label='✦ Exercícios guiados', command=lambda: self._handle_action('open_mentor'))
-        self._ctx_menu.add_command(label='Falar com a Alba', command=lambda: self._handle_action('open_voice'))
+        self._ctx_menu.add_command(label='Falar com o Tico', command=lambda: self._handle_action('open_voice'))
         self._ctx_menu.add_command(label='Desempenho & Relatório', command=lambda: self._handle_action('open_report'))
         self._ctx_menu.add_command(label='★ Avaliar piloto (1 hora)', command=lambda: self._handle_action('open_pilot_survey'))
         self._ctx_menu.add_separator()
-        self._ctx_menu.add_command(label='Trocar Alba / Relógio', command=lambda: self._handle_action('toggle_style'))
-        self._ctx_menu.add_command(label='Testar recado da Alba', command=lambda: self._handle_action('test_alba'))
+        self._ctx_menu.add_command(label='Trocar Tico / Relógio', command=lambda: self._handle_action('toggle_style'))
+        self._ctx_menu.add_command(label='Testar recado do Tico', command=lambda: self._handle_action('test_alba'))
         self._ctx_menu.add_command(label='Alternar Hora Local / Sessão', command=lambda: self._handle_action('toggle_hands'))
         self._ctx_menu.add_command(label='Ligar / Desligar Câmera Contínua', command=lambda: self._handle_action('toggle_camera'))
         self._ctx_menu.add_command(label='Reposicionar no canto superior direito', command=lambda: self._handle_action('reset_top_right'))
@@ -760,7 +760,7 @@ class DesktopClockWidget:
             self._pin_desktop()
             self._install_desktop_bottom_hook()
 
-    # ----- Mostrador: Alba (padrão) ou relógio clássico -----
+    # ----- Mostrador: Tico (padrão) ou relógio clássico -----
     def _draw_face(self):
         if self.style == 'clock':
             self._draw_clock_face()
@@ -769,7 +769,7 @@ class DesktopClockWidget:
 
     def _draw_alba_face(self):
         c = self.canvas
-        # Alba compacta (~90 px), perto dos controles que aparecem no hover
+        # Tico compacto (~90 px), perto dos controles que aparecem no hover
         self.alba = AlbaFigure(c, DIAL_CX, ALBA_CY, ALBA_R, tag='alba_fig', extra_tags=('dial',))
         # Etiqueta discreta com o tempo da sessão (some quando os controles aparecem)
         self._round_rect(DIAL_CX - 46, 150, DIAL_CX + 46, 168, 9, fill=COL_PILL_BG, outline=COL_PILL_BORDER, width=1, tags=('dial', 'rest_ui'))
@@ -902,7 +902,7 @@ class DesktopClockWidget:
         self.canvas.configure(cursor='hand2' if bz else 'fleur')
 
     def show_balloon(self, title, message):
-        """Recados do app (também de outras threads): a Alba fala no canto da tela."""
+        """Recados do app (também de outras threads): o Tico fala no canto da tela."""
         return self.alba_notify(title, message)
 
     def alba_notify(self, title, message, alert=None, mood=None):
@@ -917,11 +917,11 @@ class DesktopClockWidget:
             try:
                 self._alba_speak(title, message, alert=alert, mood=mood)
             except Exception:
-                # Sem a janela da Alba, cai no aviso da bandeja do Windows
+                # Sem a janela do Tico, cai no aviso da bandeja do Windows
                 if self.tray:
                     self.tray.show_balloon(title, message)
 
-    # ----- Alba falando no canto da tela -----
+    # ----- Tico falando no canto da tela -----
     SPEAK_W = 404
     SPEAK_BG = '#FBF0DE'
     SPEAK_INK = '#1E2E2B'
@@ -1715,7 +1715,7 @@ class DesktopClockWidget:
                 pass
         self.root.after(50, self._animate_face)
 
-    # ----- Balão da Alba (recados curtos, somem sozinhos) -----
+    # ----- Balão do Tico (recados curtos, somem sozinhos) -----
     def _close_say(self):
         if self._say_hide_job and self.root:
             try:
@@ -1766,7 +1766,7 @@ class DesktopClockWidget:
         wx, wy = self.root.winfo_x(), self.root.winfo_y()
         x = wx + DIAL_CX - ALBA_R - w - 8
         y = wy + ALBA_CY - h // 2
-        if x < 8:  # sem espaço à esquerda: embaixo da Alba
+        if x < 8:  # sem espaço à esquerda: embaixo do Tico
             x = max(8, wx + DIAL_CX - w // 2)
             y = wy + ALBA_CY + ALBA_R + 30
         win.geometry(f'{w}x{h}+{int(x)}+{int(max(8, y))}')
@@ -1796,9 +1796,9 @@ class DesktopClockWidget:
         if kind == 'praise':
             self._cheer_until = time.monotonic() + 6.0
         message = co.get('message') or ''
-        title = co.get('title') or 'Alba · Compasso'
+        title = co.get('title') or 'Tico · Compasso'
         mood = 'cheer' if kind == 'praise' else 'worried'
-        # A Alba aparece no canto da tela e fala (por cima do navegador, sem aviso do Windows)
+        # O Tico aparece no canto da tela e fala (por cima do navegador, sem aviso do Windows)
         self._alba_speak(title, message, mood=mood)
 
     def _desktop_in_view(self):

@@ -674,7 +674,7 @@ def send_native_notification(title, message, subtitle='Compasso Cognitivo'):
             ])
             return True
         if os.name == 'nt':
-            # Aviso pela bandeja do Windows (com a carinha da Alba, definida no widget).
+            # Aviso pela bandeja do Windows (com a carinha do Tico, definida no widget).
             # Sem PowerShell: antivírus como o Kaspersky bloqueiam esse tipo de chamada escondida.
             if callable(_WINDOWS_BALLOON_HANDLER):
                 try:

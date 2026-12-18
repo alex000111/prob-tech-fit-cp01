@@ -918,7 +918,7 @@ class Store:
             self.coaching_cooldown = now
             self.coaching = dict(
                 id=int(time.time()), kind='support',
-                title='Alba · Tudo certo por aí?',
+                title='Tico · Tudo certo por aí?',
                 message=f'Você estava em "{origin}" há uns {work_min} min e mudou de rumo. Se quiser voltar, um passinho de 10 min já ajuda.',
                 from_context=origin, to_context=st['title'], seconds=round(st['seconds']),
             )
@@ -928,7 +928,7 @@ class Store:
             label = cam.get('object_label') or 'celular'
             self.coaching = dict(
                 id=int(time.time()), kind='object_alert',
-                title='Alba · Tudo bem por aí?',
+                title='Tico · Tudo bem por aí?',
                 message=f'Parece que o {label} chamou sua atenção. Quando der, que tal voltar pro que você estava fazendo?',
                 from_context=st['last_work_title'] or 'Sessão ativa',
                 to_context=f'Objeto ({label})', seconds=20,
@@ -944,7 +944,7 @@ class Store:
             mins = max(5, round(st['seconds'] / 60))
             self.coaching = dict(
                 id=int(time.time()), kind='praise',
-                title='Alba · Mandou bem!',
+                title='Tico · Mandou bem!',
                 message=f'{mins} min de foco seguidos em "{st["title"]}". Segue assim! 🔥',
                 from_context=st['title'], to_context='', seconds=round(st['seconds']),
             )
@@ -973,7 +973,7 @@ class Store:
         )
         if bm.get('notify_os') and (now - self.last_native_notify >= 180):
             try:
-                if send_native_notification(title=title, message=message, subtitle='Alba · Compasso'):
+                if send_native_notification(title=title, message=message, subtitle='Tico · Compasso'):
                     self.last_native_notify = now
             except Exception:
                 pass
@@ -1031,7 +1031,7 @@ class Store:
                     self._fire_bg_intervention(
                         now,
                         protocol='stuck',
-                        title='Alba · Tudo bem por aí?',
+                        title='Tico · Tudo bem por aí?',
                         message='Notei você olhando pra baixo faz um tempinho, talvez o celular. Quando der, bora voltar pra tela?',
                         cite='Leroy (2009) · Resíduo de Atenção',
                     )
@@ -1055,7 +1055,7 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='recall',
-                title='Alba · Que bom que voltou!',
+                title='Tico · Que bom que voltou!',
                 message='Antes de reler tudo, tenta lembrar por 1 minutinho onde você tinha parado.',
                 cite='Roediger & Karpicke (2006) · Dunlosky et al. (2013)',
             )
@@ -1068,7 +1068,7 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='fatigue',
-                title='Alba · Que tal uma pausa?',
+                title='Tico · Que tal uma pausa?',
                 message=f'Você já está há uns {mins} min focado, mandou bem! Uns 5 minutinhos de pausa agora ajudam a render mais depois.',
                 cite='Albulescu et al. (2022, PLOS ONE) · Yerkes-Dodson',
             )
@@ -1080,7 +1080,7 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='fragmentation',
-                title='Alba · Muita coisa ao mesmo tempo?',
+                title='Tico · Muita coisa ao mesmo tempo?',
                 message=f'Vi você alternando bastante entre as janelas ({cnt} vezes em 10 min). Se ajudar, que tal escolher uma tarefa pra focar agora?',
                 cite='Leroy (2009) · Efeito Zeigarnik',
             )
@@ -1092,7 +1092,7 @@ class Store:
             self._fire_bg_intervention(
                 now,
                 protocol='stuck',
-                title='Alba · Precisa de uma mãozinha?',
+                title='Tico · Precisa de uma mãozinha?',
                 message=f'Você saiu de {origin} para {app_name}. Se a tarefa empacou, começar por um pedacinho de 5 min costuma destravar.',
                 cite='Sweller (1988) · Zimmerman (2002)',
             )
@@ -2425,7 +2425,7 @@ def main():
         threading.Timer(0.7, lambda: open_window(args.startup and not args.open)).start()
     if sys.stdout is not None:
         print(f'Compasso ({get_os_label()}) em http://127.0.0.1:{PORT}', flush=True)
-        print(f'Estúdio Web Alba: http://127.0.0.1:{PORT}/site.html', flush=True)
+        print(f'Estúdio Web: http://127.0.0.1:{PORT}/site.html', flush=True)
     try:
         if widget is not None:
             # Tkinter DEVE rodar na thread principal no Windows; o servidor HTTP roda em daemon thread.

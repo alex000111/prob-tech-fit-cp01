@@ -1,46 +1,53 @@
-"""Alba desenhada em um Canvas do Tkinter (widget da área de trabalho e balões).
+"""Tico desenhado em um Canvas do Tkinter (widget da área de trabalho e balões).
 
-É a mesma figura do painel (alba.js): uma bússola com carinha. A ponteira aponta para o
-norte quando a pessoa está no foco e entorta quando ela se distrai. Os humores são
-happy, neutral, worried, tired e cheer.
+É a mesma figura do painel (alba.js): um metrônomo com carinha. No foco o pêndulo balança
+no ritmo; na distração ele sai do compasso; no cansaço fica parado; ao comemorar balança
+com força. Os humores são happy, neutral, worried, tired e cheer.
 
-As coordenadas seguem o SVG do painel (viewBox 120 x 124, corpo centrado em 60,62, raio 46)
-e são escaladas para o centro e o raio pedidos.
+O nome do módulo e da classe original (AlbaFigure) ficaram por histórico: o primeiro
+mascote do app foi a Alba, uma bússola.
+
+As coordenadas seguem o SVG do painel (viewBox 120 x 124, figura centrada em 60,64.5,
+meia altura ~54) e são escaladas para o centro e o "raio" pedidos.
 """
 from __future__ import annotations
 
 import math
 import time
 
-CASE_DARK = '#E45F31'
-CASE = '#FF9B57'
-CASE_LIGHT = '#FFC48E'
+BODY = '#2F8F83'
+BODY_LIGHT = '#5CC4B5'
+BODY_DARK = '#1F6E64'
+BASE = '#185A52'
+SLOT = '#164943'
+ROD = '#FFF3E3'
+WEIGHT = '#FF9B57'
 FACE = '#FBF1E3'
-FACE_RIM = '#EBD6B8'
-TICK = '#E2C196'
-NEEDLE = '#E45F31'
-NEEDLE_LIGHT = '#FF9B57'
-PIVOT = '#C84F27'
 INK = '#1A2625'
 CHEEK = '#F7BFB0'
 WHITE = '#FFFFFF'
 
 MOODS = ('happy', 'neutral', 'worried', 'tired', 'cheer')
 
+# Tic-tac do pêndulo por humor: (amplitude em graus, período em segundos)
+SWING = {'happy': (14.0, 2.2), 'neutral': (8.0, 3.4), 'cheer': (26.0, 1.0)}
+PIVOT_X, PIVOT_Y = 60.0, 76.0
 
-class AlbaFigure:
-    """Desenha e anima a Alba. Chame animate() periodicamente (~16 a 25 vezes por segundo)."""
+
+class TicoFigure:
+    """Desenha e anima o Tico. Chame animate() periodicamente (~16 a 25 vezes por segundo)."""
 
     def __init__(self, canvas, cx, cy, radius, tag='alba', extra_tags=()):
         self.c = canvas
         self.cx = float(cx)
         self.cy = float(cy)
-        self.s = float(radius) / 46.0
+        self.s = float(radius) / 52.0
         self.tag = tag
         self.tags = (tag,) + tuple(extra_tags)
         self.mood = 'happy'
         self.needle_target = 0.0
         self.needle = 0.0
+        self.swing = 0.0
         self.bob = 0.0
         self._t0 = time.monotonic()
         self._next_blink = self._t0 + 3.0
@@ -54,7 +61,7 @@ class AlbaFigure:
 
     # ------------------------------------------------------------------
     def _p(self, x, y, dy=0.0):
-        return self.cx + (x - 60.0) * self.s, self.cy + (y - 62.0) * self.s + dy
+        return self.cx + (x - 60.0) * self.s, self.cy + (y - 64.5) * self.s + dy
 
     def _pts(self, pts, dy=0.0):
         out = []
@@ -67,64 +74,70 @@ class AlbaFigure:
         x2, y2 = self._p(x + rx, y + ry)
         return self.c.create_oval(x1, y1, x2, y2, tags=self.tags, **kw)
 
+    def _rounded(self, x1, y1, x2, y2, radius, color):
+        """Retângulo de cantos redondos: polígono recuado com contorno grosso e junção redonda."""
+        r = radius
+        return self.c.create_polygon(
+            *self._pts([(x1 + r, y1 + r), (x2 - r, y1 + r), (x2 - r, y2 - r), (x1 + r, y2 - r)]),
+            fill=color, outline=color, width=max(1.0, 2 * r * self.s), joinstyle='round', tags=self.tags,
+        )
+
     def _draw(self):
         c, s = self.c, self.s
-        w = max(1.0, 2.4 * s)
-        # Caixa da bússola (sem gradiente no Tk: base + brilho)
-        self._oval(60, 18, 6, 6, fill=CASE, outline=CASE_DARK, width=max(1, s))
-        self._oval(60, 18, 2.4, 2.4, fill=FACE, outline='')
-        self._oval(60, 62, 46, 46, fill=CASE, outline=CASE_DARK, width=max(1, 1.4 * s))
-        x1, y1 = self._p(19, 21)
-        x2, y2 = self._p(101, 103)
-        c.create_arc(x1, y1, x2, y2, start=95, extent=110, style='chord', fill=CASE_LIGHT, outline='', tags=self.tags)
-        self._oval(60, 62, 38, 38, fill=FACE, outline=FACE_RIM, width=max(1, s))
-        # Marcas
-        c.create_line(*self._pts([(60, 27), (60, 31)]), fill=NEEDLE, width=max(1, 2.6 * s), capstyle='round', tags=self.tags)
-        for a, b in (((95, 62), (91, 62)), ((25, 62), (29, 62)), ((60, 97), (60, 93))):
-            c.create_line(*self._pts([a, b]), fill=TICK, width=max(1, 2 * s), capstyle='round', tags=self.tags)
-        # Ponteira (polígonos redesenhados a cada quadro)
-        self.needle_dark = c.create_polygon(0, 0, 0, 0, 0, 0, fill=NEEDLE, outline='', tags=self.tags)
-        self.needle_light = c.create_polygon(0, 0, 0, 0, 0, 0, fill=NEEDLE_LIGHT, outline='', tags=self.tags)
-        self.pivot = self._oval(60, 61, 3.6, 3.6, fill=PIVOT, outline='')
-        # Bochechas
-        self._oval(40, 79, 4.5, 2.6, fill=CHEEK, outline='')
-        self._oval(80, 79, 4.5, 2.6, fill=CHEEK, outline='')
-        # Olhos abertos
+        w = max(1.0, 2.2 * s)
+        # Corpo do metrônomo (sem gradiente no Tk: base + faixa de brilho)
+        c.create_polygon(*self._pts([(46, 22), (74, 22), (86, 112), (34, 112)]), fill=BODY, outline=BODY,
+                         width=max(1.0, 8 * s), joinstyle='round', tags=self.tags)
+        c.create_polygon(*self._pts([(46, 24), (52, 24), (42, 108), (36, 108)]), fill=BODY_LIGHT, outline='',
+                         tags=self.tags)
+        self._rounded(28, 110, 92, 119, 4, BASE)
+        c.create_polygon(*self._pts([(55, 30), (65, 30), (67, 74), (53, 74)]), fill=SLOT, outline='', tags=self.tags)
+        # Pêndulo (redesenhado a cada quadro)
+        self.rod = c.create_line(0, 0, 0, 0, fill=ROD, width=max(1.0, 2.6 * s), capstyle='round', tags=self.tags)
+        self.weight = c.create_polygon(0, 0, 0, 0, 0, 0, 0, 0, fill=WEIGHT, outline=WEIGHT,
+                                       width=max(1.0, 1.5 * s), joinstyle='round', tags=self.tags)
+        self.pivot = self._oval(PIVOT_X, PIVOT_Y, 3, 3, fill=ROD, outline='')
+        # Rostinho
+        self._rounded(39, 80, 81, 107, 8, FACE)
+        self._oval(44.5, 97, 3, 1.8, fill=CHEEK, outline='')
+        self._oval(75.5, 97, 3, 1.8, fill=CHEEK, outline='')
         self.eyes = [
-            self._oval(47, 70, 4, 5, fill=INK, outline=''),
-            self._oval(73, 70, 4, 5, fill=INK, outline=''),
-            self._oval(48.4, 68.2, 1.4, 1.4, fill=WHITE, outline=''),
-            self._oval(74.4, 68.2, 1.4, 1.4, fill=WHITE, outline=''),
+            self._oval(51, 90, 3.2, 4, fill=INK, outline=''),
+            self._oval(69, 90, 3.2, 4, fill=INK, outline=''),
+            self._oval(52.2, 88.6, 1.1, 1.1, fill=WHITE, outline=''),
+            self._oval(70.2, 88.6, 1.1, 1.1, fill=WHITE, outline=''),
         ]
-        # Olhos fechados
         self.eyes_closed = [
-            c.create_line(*self._pts([(43, 71), (47, 74), (51, 71)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
-            c.create_line(*self._pts([(69, 71), (73, 74), (77, 71)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
+            c.create_line(*self._pts([(47, 90), (51, 93), (55, 90)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
+            c.create_line(*self._pts([(65, 90), (69, 93), (73, 90)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
         ]
-        # Bocas
         self.mouths = {
-            'happy': c.create_line(*self._pts([(53, 80), (60, 86), (67, 80)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
-            'neutral': c.create_line(*self._pts([(55, 82), (65, 82)]), fill=INK, width=w, capstyle='round', tags=self.tags),
-            'worried': c.create_line(*self._pts([(54, 84), (60, 79), (66, 84)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
-            'tired': c.create_line(*self._pts([(55, 83), (60, 81), (65, 83)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
-            'cheer': c.create_polygon(*self._pts([(52, 79), (56, 86), (60, 88), (64, 86), (68, 79)]), smooth=True, fill=INK, outline='', tags=self.tags),
-            'talk': self._oval(60, 82.5, 4.2, 3.6, fill=INK, outline=''),
+            'happy': c.create_line(*self._pts([(55, 97), (60, 102), (65, 97)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
+            'neutral': c.create_line(*self._pts([(56, 99), (64, 99)]), fill=INK, width=w, capstyle='round', tags=self.tags),
+            'worried': c.create_line(*self._pts([(55, 100.5), (60, 96.5), (65, 100.5)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
+            'tired': c.create_line(*self._pts([(56, 99.5), (60, 98.5), (64, 99.5)]), smooth=True, fill=INK, width=w, capstyle='round', tags=self.tags),
+            'cheer': c.create_polygon(*self._pts([(54, 96), (57, 101), (60, 102.5), (63, 101), (66, 96)]), smooth=True, fill=INK, outline='', tags=self.tags),
+            'talk': self._oval(60, 99, 3.6, 3, fill=INK, outline=''),
         }
-        self._place_needle()
+        # O pino e o rosto ficam por cima do pêndulo
+        c.tag_raise(self.pivot)
+        self._place_pendulum()
 
     # ------------------------------------------------------------------
-    def _place_needle(self):
-        ang = math.radians(self.needle)
-        px, py = 60.0, 61.0
+    def _place_pendulum(self):
+        offset = max(-40.0, min(40.0, self.needle))
+        ang = math.radians(offset + self.swing)
 
         def rot(x, y):
-            dx, dy = x - px, y - py
-            return px + dx * math.cos(ang) - dy * math.sin(ang), py + dx * math.sin(ang) + dy * math.cos(ang)
+            dx, dy = x - PIVOT_X, y - PIVOT_Y
+            return (PIVOT_X + dx * math.cos(ang) - dy * math.sin(ang),
+                    PIVOT_Y + dx * math.sin(ang) + dy * math.cos(ang))
 
-        dark = [rot(60, 31), rot(65.5, 57), rot(60, 61), rot(54.5, 57)]
-        light = [rot(60, 31), rot(60, 61), rot(54.5, 57)]
-        self.c.coords(self.needle_dark, *self._pts(dark, self.bob))
-        self.c.coords(self.needle_light, *self._pts(light, self.bob))
+        self.c.coords(self.rod, *self._pts([rot(60, 76), rot(60, 10)], self.bob))
+        self.c.coords(self.weight, *self._pts([rot(55, 31), rot(65, 31), rot(65, 38), rot(55, 38)], self.bob))
+
+    # Nome antigo, mantido para quem ainda chama
+    _place_needle = _place_pendulum
 
     def _apply_mood(self):
         tired = self.mood == 'tired'
@@ -136,8 +149,7 @@ class AlbaFigure:
         # Falando: alterna boca aberta / fechada
         shown = 'talk' if self._talk_open else self.mood
         for name, item in self.mouths.items():
-            visible = name == shown or (shown == 'talk' and name == 'talk')
-            self.c.itemconfigure(item, state='normal' if visible else 'hidden')
+            self.c.itemconfigure(item, state='normal' if name == shown else 'hidden')
 
     def set_state(self, mood=None, needle=None):
         if mood in MOODS and mood != self.mood:
@@ -158,7 +170,7 @@ class AlbaFigure:
             self._apply_mood()
 
     def animate(self):
-        """Um quadro: ponteira com mola, balanço suave, piscadas e pulinho ao comemorar."""
+        """Um quadro: tic-tac do pêndulo, saída do compasso com mola, piscadas e pulinho ao comemorar."""
         now = time.monotonic()
         t = now - self._t0
         target = self.needle_target
@@ -166,9 +178,15 @@ class AlbaFigure:
             target += 8.0 * math.sin(t * 4.0)
         self.needle += (target - self.needle) * 0.2
 
+        swing = 0.0
+        if self.animated and self.mood in SWING:
+            amp, period = SWING[self.mood]
+            swing = amp * math.sin(t * 2.0 * math.pi / period)
+        self.swing += (swing - self.swing) * 0.35
+
         new_bob = 0.0
         if self.animated:
-            new_bob = -2.0 * self.s * (0.5 - 0.5 * math.cos(t * 1.75))
+            new_bob = -1.6 * self.s * (0.5 - 0.5 * math.cos(t * 1.75))
             if now < self._hop_until:
                 new_bob -= 9.0 * self.s * abs(math.sin((self._hop_until - now) * math.pi * 1.7))
         if abs(new_bob - self.bob) > 0.01:
@@ -186,11 +204,15 @@ class AlbaFigure:
         if talk_open != self._talk_open:
             self._talk_open = talk_open
             self._apply_mood()
-        self._place_needle()
+        self._place_pendulum()
+
+
+# Nome antigo (o primeiro mascote era a Alba); o widget ainda importa por ele
+AlbaFigure = TicoFigure
 
 
 def state_for(active, paused, category, idle_seconds, cheering=False):
-    """Humor e ângulo da ponteira para o momento atual (mesma regra do painel)."""
+    """Humor e deslocamento do pêndulo para o momento atual (mesma regra do painel)."""
     if cheering:
         return 'cheer', 0.0
     if not active:

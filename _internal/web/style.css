@@ -4166,17 +4166,23 @@ body.simple-mode header { margin-bottom: 22px; }
 .alba-mini { display: inline-flex; width: 22px; height: 22px; }
 .alba-mini .alba { --alba-size: 22px !important; }
 
-/* ---------- Mascote ---------- */
+/* ---------- Mascote: Tico, o metrônomo (classes com prefixo "alba" por histórico) ---------- */
 .alba { width: var(--alba-size, 150px); aspect-ratio: 120 / 124; --needle: 0deg; }
 .alba-svg { width: 100%; height: 100%; overflow: visible; display: block; }
 .alba-body { animation: alba-bob 3.6s ease-in-out infinite; transform-box: view-box; transform-origin: 60px 110px; }
+/* Tico: --needle desloca o pêndulo (fora do compasso); .tico-swing faz o tic-tac */
 .alba-needle {
-  transform-box: view-box; transform-origin: 60px 61px;
-  transform: rotate(var(--needle));
+  transform-box: view-box; transform-origin: 60px 76px;
+  transform: rotate(clamp(-40deg, var(--needle), 40deg));
   transition: transform .9s cubic-bezier(.34, 1.56, .64, 1);
 }
+.tico-swing { transform-box: view-box; transform-origin: 60px 76px; animation: tico-tick 1.1s ease-in-out infinite alternate; }
+.alba[data-mood="neutral"] .tico-swing { animation-duration: 1.7s; --tick: 8deg; }
+.alba[data-mood="worried"] .tico-swing,
+.alba[data-mood="tired"] .tico-swing { animation: none; }
+.alba[data-mood="cheer"] .tico-swing { animation-duration: .5s; --tick: 26deg; }
 .alba[data-mood="worried"] .alba-needle { animation: alba-wobble 1.6s ease-in-out infinite; }
-.alba-eyes { transform-box: view-box; transform-origin: 60px 70px; animation: alba-blink 5.5s infinite; }
+.alba-eyes { transform-box: view-box; transform-origin: 60px 90px; animation: alba-blink 5.5s infinite; }
 .alba-eyes-closed { display: none; }
 .alba[data-mood="tired"] .alba-eyes { display: none; }
 .alba[data-mood="tired"] .alba-eyes-closed { display: inline; }
@@ -4187,20 +4193,21 @@ body.simple-mode header { margin-bottom: 22px; }
 .alba[data-mood="worried"] .alba-mouth--worried,
 .alba[data-mood="tired"] .alba-mouth--tired,
 .alba[data-mood="cheer"] .alba-mouth--cheer { display: inline; }
-.alba-mini .alba-body, .alba-mini .alba-eyes { animation: none; }
+.alba-mini .alba-body, .alba-mini .alba-eyes, .alba-mini .tico-swing { animation: none; }
 
 @keyframes alba-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @keyframes alba-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-12px) rotate(-4deg); } 70% { transform: translateY(0) rotate(3deg); } }
 @keyframes alba-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 @keyframes alba-wobble {
-  0%, 100% { transform: rotate(var(--needle)); }
-  30% { transform: rotate(calc(var(--needle) + 9deg)); }
-  65% { transform: rotate(calc(var(--needle) - 7deg)); }
+  0%, 100% { transform: rotate(clamp(-40deg, var(--needle), 40deg)); }
+  30% { transform: rotate(clamp(-40deg, calc(var(--needle) + 9deg), 49deg)); }
+  65% { transform: rotate(clamp(-47deg, calc(var(--needle) - 7deg), 40deg)); }
 }
+@keyframes tico-tick { from { transform: rotate(calc(-1 * var(--tick, 14deg))); } to { transform: rotate(var(--tick, 14deg)); } }
 @media (prefers-reduced-motion: reduce) {
-  .alba-body, .alba-eyes, .alba[data-mood="worried"] .alba-needle { animation: none !important; }
+  .alba-body, .alba-eyes, .tico-swing, .alba[data-mood="worried"] .alba-needle { animation: none !important; }
 }
-body.no-motion .alba-body, body.no-motion .alba-eyes { animation: none !important; }
+body.no-motion .alba-body, body.no-motion .alba-eyes, body.no-motion .tico-swing { animation: none !important; }
 
 /* ---------- Tela inicial ---------- */
 .alba-home { display: grid; gap: 18px; max-width: 920px; margin: 0 auto; }
@@ -4209,7 +4216,7 @@ body.no-motion .alba-body, body.no-motion .alba-eyes { animation: none !importan
   align-items: center; gap: 28px; padding: 34px 38px; margin: 0;
 }
 .alba-stage { display: flex; align-items: center; gap: 20px; }
-.alba-avatar { flex: none; filter: drop-shadow(0 18px 30px rgba(228, 95, 49, .22)); }
+.alba-avatar { flex: none; filter: drop-shadow(0 18px 30px rgba(79, 179, 165, .25)); }
 .alba-bubble {
   position: relative; flex: 1;
   background: #fbf0de; color: #1e2e2b;
@@ -4303,7 +4310,7 @@ body.auth-active .alba-home { display: none !important; }
 body:not(.advanced) .adv-only { display: none !important; }
 body.advanced .lean-only { display: none !important; }
 
-/* Alba falando: boca abre e fecha enquanto o recado aparece */
+/* Tico falando: boca abre e fecha enquanto o recado aparece */
 .alba-mouth--talk { display: none; transform-box: fill-box; transform-origin: center; }
 .alba.talking .alba-mouth { display: none !important; }
 .alba.talking .alba-mouth--talk { display: inline; animation: alba-talk .28s ease-in-out infinite alternate; }

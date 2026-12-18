@@ -896,19 +896,32 @@
   // ---------------------------------------------------------------------------
   // Resumo de uma página (botão principal do relatório)
   // ---------------------------------------------------------------------------
+  // Tico, o metrônomo (mesma figura do painel, em formas simples do jsPDF)
   function drawAlba(doc, cx, cy, r) {
+    const u = (r * 2.2) / 124;
+    const P = (x, y) => [cx + (x - 60) * u, cy + (y - 66) * u];
+    const tri = (a, b, c) => doc.triangle(...P(...a), ...P(...b), ...P(...c), 'F');
+    doc.setFillColor(47, 143, 131);
+    tri([46, 22], [74, 22], [86, 112]);
+    tri([46, 22], [86, 112], [34, 112]);
+    doc.setFillColor(24, 90, 82);
+    doc.roundedRect(...P(28, 110), 64 * u, 9 * u, 2 * u, 2 * u, 'F');
+    doc.setFillColor(22, 73, 67);
+    tri([55, 30], [65, 30], [67, 74]);
+    tri([55, 30], [67, 74], [53, 74]);
+    doc.setDrawColor(...PALETTE.ivory);
+    doc.setLineWidth(2.6 * u);
+    doc.line(...P(60, 76), ...P(76, 12));
     doc.setFillColor(...PALETTE.coralSoft);
-    doc.circle(cx, cy, r, 'F');
+    doc.circle(...P(70.2, 35.2), 5 * u, 'F');
     doc.setFillColor(...PALETTE.ivory);
-    doc.circle(cx, cy, r * 0.82, 'F');
-    doc.setFillColor(...PALETTE.coral);
-    doc.triangle(cx, cy - r * 0.68, cx - r * 0.13, cy - r * 0.05, cx + r * 0.13, cy - r * 0.05, 'F');
+    doc.roundedRect(...P(39, 80), 42 * u, 27 * u, 8 * u, 8 * u, 'F');
     doc.setFillColor(...PALETTE.emerald);
-    doc.ellipse(cx - r * 0.3, cy + r * 0.2, r * 0.08, r * 0.11, 'F');
-    doc.ellipse(cx + r * 0.3, cy + r * 0.2, r * 0.08, r * 0.11, 'F');
+    doc.ellipse(...P(51, 90), 3.2 * u, 4 * u, 'F');
+    doc.ellipse(...P(69, 90), 3.2 * u, 4 * u, 'F');
     doc.setDrawColor(...PALETTE.emerald);
-    doc.setLineWidth(r * 0.05);
-    doc.lines([[r * 0.1, r * 0.12, r * 0.26, r * 0.12, r * 0.36, 0]], cx - r * 0.18, cy + r * 0.42);
+    doc.setLineWidth(2.2 * u);
+    doc.lines([[2.5 * u, 4 * u, 7.5 * u, 4 * u, 10 * u, 0]], ...P(55, 97));
   }
 
   function exportSummary(opts) {
@@ -921,7 +934,7 @@
       subtitle: 'Resumo do dia',
       dateBr: fmtDateBr(r.day),
       totalText: fmt(r.total),
-      scenarioShort: 'Feito com a Alba',
+      scenarioShort: 'Feito com o Tico',
       user: opts.user && opts.user !== 'você' ? opts.user : '',
     });
     let y = 50;
@@ -966,7 +979,7 @@
       y += 12;
     }
 
-    // Recado da Alba
+    // Recado do Tico
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(11);
     const textW = CONTENT_W - 34;

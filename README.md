@@ -20,17 +20,19 @@ Consulte o guia dedicado em [MACOS.md](MACOS.md). Resumo rápido:
 
 O HUD abre em modo aplicativo no Chrome/Edge/Brave (ou no navegador padrão). O servidor atende somente na própria máquina (`127.0.0.1:8765`). Para iniciar apenas o servidor: `python3 app.py --no-open --no-tray`.
 
-## Tela simples e a Alba
+## Tela simples e o Tico
 
-O painel abre numa tela simples, com um ponto de foco só: a **Alba**, uma bússola com carinha, o cronômetro com um botão e o dia em 3 números (no foco, distraído e maior sequência). A ponteira da Alba aponta para o norte quando você está no foco e entorta quando você se distrai.
+O painel abre numa tela simples, com um ponto de foco só: o **Tico**, um metrônomo com carinha, o cronômetro com um botão e o dia em 3 números (no foco, distraído e maior sequência). No foco, o pêndulo do Tico balança no ritmo; quando você se distrai, ele sai do compasso; no cansaço, fica parado.
 
-A Alba é a voz única do Compasso. Os avisos do acompanhamento em segundo plano, do Mentor e do piloto automático aparecem no balão dela e nas notificações do sistema como frases curtas e informais. A explicação em linguagem simples e o estudo de referência ficam em **Saiba mais**. Nos alertas, **Fez sentido? 👍 👎** continua alimentando a avaliação da fase de testes.
+**Por que Tico?** Pelo tic-tac do metrônomo, que marca o seu ritmo, e porque o Compasso não pede muito: só um tico de foco de cada vez. (No código, arquivos e classes ainda usam o prefixo `alba`, do primeiro mascote.)
 
-**Painel completo** (no topo) mostra todas as abas, renomeadas para Agora, Relatório e Dicas; **Modo simples** volta para a tela da Alba. No Relatório, o dia aparece resumido, com os programas onde você mais focou e os que mais tiraram seu foco; **Baixar resumo (PDF)** gera uma página só. Curva de foco, autorreflexão, evolução, aplicativos, janelas e o **PDF completo** ficam em **Ver todos os dados**.
+O Tico é a voz única do Compasso. Os avisos do acompanhamento em segundo plano, do Mentor e do piloto automático aparecem no balão dele e nas notificações do sistema como frases curtas e informais. A explicação em linguagem simples e o estudo de referência ficam em **Saiba mais**. Nos alertas, **Fez sentido? 👍 👎** continua alimentando a avaliação da fase de testes.
 
-### Alba na área de trabalho
+**Painel completo** (no topo) mostra todas as abas, renomeadas para Agora, Relatório e Dicas; **Modo simples** volta para a tela do Tico. No Relatório, o dia aparece resumido, com os programas onde você mais focou e os que mais tiraram seu foco; **Baixar resumo (PDF)** gera uma página só. Curva de foco, autorreflexão, evolução, aplicativos, janelas e o **PDF completo** ficam em **Ver todos os dados**.
 
-No Windows, o widget da área de trabalho agora é a Alba, no lugar do relógio. A ponteira segue o seu momento: norte no foco, entortada na distração, olhos fechados na pausa ou quando você sai do computador. Embaixo dela fica o tempo da sessão. Os recados do acompanhamento (elogio, desvio, celular) aparecem num balão ao lado dela e somem sozinhos. Clique duas vezes na Alba para abrir o painel; passe o mouse para ver os controles. O relógio clássico continua disponível em **Trocar Alba / Relógio**, no botão direito.
+### Tico na área de trabalho
+
+No Windows, o widget da área de trabalho agora é o Tico, no lugar do relógio. O pêndulo segue o seu momento: balança no ritmo no foco, sai do compasso na distração e para, de olhos fechados, na pausa ou quando você sai do computador. Embaixo dele fica o tempo da sessão. Os recados aparecem no canto da tela, com o Tico falando, e somem sozinhos. Clique duas vezes no Tico para abrir o painel; passe o mouse para ver os controles. O relógio clássico continua disponível em **Trocar Tico / Relógio**, no botão direito.
 
 ### Painel completo enxuto
 

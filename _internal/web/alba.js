@@ -1,11 +1,11 @@
 /*
- * Alba — a bússola que acompanha o usuário do Compasso.
+ * Tico — o metrônomo que acompanha o usuário do Compasso (o código ainda usa o prefixo "alba").
  *
- * - Desenho: bússola com carinha. A ponteira aponta para o norte quando a pessoa está no foco
- *   e entorta quando ela se distrai.
+ * - Desenho: metrônomo com carinha. No foco o pêndulo balança no ritmo; na distração ele sai do
+ *   compasso; no cansaço fica parado. O nome vem do tic-tac e de "um tico" (um pouquinho).
  * - Voz única: todos os avisos (motor em segundo plano, Mentor e piloto automático) passam por aqui
  *   e viram uma frase curta e informal. A explicação e o estudo ficam atrás de "Saiba mais".
- * - Tela inicial simples: Alba + cronômetro + um botão + o dia em 3 números. O painel completo
+ * - Tela inicial simples: Tico + cronômetro + um botão + o dia em 3 números. O painel completo
  *   continua a um clique ("Painel completo").
  */
 (function () {
@@ -48,7 +48,7 @@
   };
 
   // ---------------------------------------------------------------------------
-  // Falas da Alba: curtas, diretas e informais. {min}, {n}, {app}, {user} são trocados na hora.
+  // Falas do Tico: curtas, diretas e informais. {min}, {n}, {app}, {user} são trocados na hora.
   // ---------------------------------------------------------------------------
   const LINES = {
     fatigue: {
@@ -89,19 +89,19 @@
     },
     praise: {
       mood: 'cheer', needle: 0,
-      say: ['Mandou bem! {min} de foco seguidos. 🔥', 'Que sequência! {min} no foco. Segue assim.'],
+      say: ['Mandou bem! {min} de foco seguidos. 🔥', 'Que sequência! {min} no compasso. Segue assim.'],
       why: 'Perceber o que deu certo ajuda você a repetir. Notar os próprios bons momentos faz parte de aprender a se organizar.',
       ref: 'srl', vote: false,
     },
     boot: {
       mood: 'happy', needle: 0,
       say: ['{greet}, {user}! Tô de olho no seu ritmo. É só usar o PC normal.', '{greet}, {user}! Hoje a gente vai no seu ritmo.'],
-      why: 'A Alba aprende com o seu uso do dia a dia: quanto tempo você fica focado, quando se distrai e quando precisa de pausa. Tudo fica no seu computador.',
+      why: 'O Tico aprende com o seu uso do dia a dia: quanto tempo você fica focado, quando se distrai e quando precisa de pausa. Tudo fica no seu computador. E o nome? Vem do tic-tac do metrônomo, que marca o seu ritmo, e de "um tico": um pouquinho de foco de cada vez.',
       vote: false,
     },
     hobby: {
       mood: 'happy', needle: 0,
-      say: ['Bom descanso! Silenciei os avisos enquanto você curte.', 'Hora do lazer, beleza. Fico quietinha aqui.'],
+      say: ['Bom descanso! Silenciei os avisos enquanto você curte.', 'Hora do lazer, beleza. Fico quietinho aqui.'],
       why: 'Pausas de verdade, fazendo algo que você gosta, recarregam a atenção para o próximo bloco.',
       ref: 'restoration', vote: false,
     },
@@ -138,47 +138,43 @@
   // ---------------------------------------------------------------------------
   function svg(id) {
     return `
-<svg class="alba-svg" viewBox="0 0 120 124" role="img" aria-label="Alba, a bússola do Compasso">
+<svg class="alba-svg" viewBox="0 0 120 124" role="img" aria-label="Tico, o metrônomo do Compasso">
   <defs>
-    <linearGradient id="${id}-case" x1="20" y1="14" x2="100" y2="112" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#ffd09a"/><stop offset=".5" stop-color="#ff9b57"/><stop offset="1" stop-color="#e45f31"/>
+    <linearGradient id="${id}-case" x1="40" y1="18" x2="84" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5cc4b5"/><stop offset="1" stop-color="#1f6e64"/>
     </linearGradient>
-    <radialGradient id="${id}-face" cx="50%" cy="38%" r="65%">
+    <linearGradient id="${id}-face" x1="60" y1="80" x2="60" y2="107" gradientUnits="userSpaceOnUse">
       <stop stop-color="#fffaf2"/><stop offset="1" stop-color="#f6e6d0"/>
-    </radialGradient>
+    </linearGradient>
   </defs>
-  <ellipse class="alba-shadow" cx="60" cy="117" rx="30" ry="4.5" fill="#000" opacity=".25"/>
+  <ellipse class="alba-shadow" cx="60" cy="119" rx="32" ry="4" fill="#000" opacity=".25"/>
   <g class="alba-body">
-    <circle cx="60" cy="62" r="46" fill="url(#${id}-case)"/>
-    <circle cx="60" cy="18" r="6" fill="url(#${id}-case)"/>
-    <circle cx="60" cy="18" r="2.4" fill="#fff3e3" opacity=".85"/>
-    <circle cx="60" cy="62" r="38" fill="url(#${id}-face)"/>
-    <g class="alba-ticks" stroke="#e2c196" stroke-width="2" stroke-linecap="round">
-      <line x1="60" y1="27" x2="60" y2="31" stroke="#e45f31" stroke-width="2.6"/>
-      <line x1="95" y1="62" x2="91" y2="62"/><line x1="25" y1="62" x2="29" y2="62"/><line x1="60" y1="97" x2="60" y2="93"/>
-    </g>
-    <g class="alba-needle">
-      <path d="M60 31 L65.5 57 L60 61 L54.5 57 Z" fill="#e45f31"/>
-      <path d="M60 31 L60 61 L54.5 57 Z" fill="#ff9b57"/>
-    </g>
-    <circle cx="60" cy="61" r="3.6" fill="#c84f27"/>
+    <path d="M46 22 L74 22 L86 112 L34 112 Z" fill="url(#${id}-case)" stroke="url(#${id}-case)" stroke-width="8" stroke-linejoin="round"/>
+    <rect x="28" y="110" width="64" height="9" rx="4" fill="#185a52"/>
+    <path d="M55 30 L65 30 L67 74 L53 74 Z" fill="#164943"/>
+    <g class="alba-needle"><g class="tico-swing">
+      <line x1="60" y1="76" x2="60" y2="10" stroke="#fff3e3" stroke-width="2.6" stroke-linecap="round"/>
+      <rect x="54" y="30" width="12" height="9" rx="2.5" fill="#ff9b57"/>
+    </g></g>
+    <circle cx="60" cy="76" r="3" fill="#fff3e3"/>
+    <rect x="39" y="80" width="42" height="27" rx="9" fill="url(#${id}-face)"/>
     <g class="alba-face">
       <g class="alba-eyes">
-        <g class="alba-eye"><ellipse cx="47" cy="70" rx="4" ry="5" fill="#1a2625"/><circle cx="48.4" cy="68.2" r="1.4" fill="#fff"/></g>
-        <g class="alba-eye"><ellipse cx="73" cy="70" rx="4" ry="5" fill="#1a2625"/><circle cx="74.4" cy="68.2" r="1.4" fill="#fff"/></g>
+        <g class="alba-eye"><ellipse cx="51" cy="90" rx="3.2" ry="4" fill="#1a2625"/><circle cx="52.2" cy="88.6" r="1.1" fill="#fff"/></g>
+        <g class="alba-eye"><ellipse cx="69" cy="90" rx="3.2" ry="4" fill="#1a2625"/><circle cx="70.2" cy="88.6" r="1.1" fill="#fff"/></g>
       </g>
-      <g class="alba-eyes-closed" stroke="#1a2625" stroke-width="2.4" stroke-linecap="round" fill="none">
-        <path d="M43 71 Q47 74 51 71"/><path d="M69 71 Q73 74 77 71"/>
+      <g class="alba-eyes-closed" stroke="#1a2625" stroke-width="2.2" stroke-linecap="round" fill="none">
+        <path d="M47 90 Q51 93 55 90"/><path d="M65 90 Q69 93 73 90"/>
       </g>
-      <ellipse cx="40" cy="79" rx="4.5" ry="2.6" fill="#ff9b8a" opacity=".55"/>
-      <ellipse cx="80" cy="79" rx="4.5" ry="2.6" fill="#ff9b8a" opacity=".55"/>
-      <g fill="none" stroke="#1a2625" stroke-width="2.4" stroke-linecap="round">
-        <path class="alba-mouth alba-mouth--happy" d="M53 80 Q60 86 67 80"/>
-        <path class="alba-mouth alba-mouth--neutral" d="M55 82 L65 82"/>
-        <path class="alba-mouth alba-mouth--worried" d="M54 84 Q60 79 66 84"/>
-        <path class="alba-mouth alba-mouth--tired" d="M55 83 Q60 81 65 83"/>
-        <path class="alba-mouth alba-mouth--cheer" d="M52 79 Q60 90 68 79 Z" fill="#1a2625"/>
-        <ellipse class="alba-mouth--talk" cx="60" cy="82.5" rx="4.2" ry="3.6" fill="#1a2625" stroke="none"/>
+      <ellipse cx="44.5" cy="97" rx="3" ry="1.8" fill="#ff9b8a" opacity=".6"/>
+      <ellipse cx="75.5" cy="97" rx="3" ry="1.8" fill="#ff9b8a" opacity=".6"/>
+      <g fill="none" stroke="#1a2625" stroke-width="2.2" stroke-linecap="round">
+        <path class="alba-mouth alba-mouth--happy" d="M55 97 Q60 102 65 97"/>
+        <path class="alba-mouth alba-mouth--neutral" d="M56 99 L64 99"/>
+        <path class="alba-mouth alba-mouth--worried" d="M55 100.5 Q60 96.5 65 100.5"/>
+        <path class="alba-mouth alba-mouth--tired" d="M56 99.5 Q60 98.5 64 99.5"/>
+        <path class="alba-mouth alba-mouth--cheer" d="M54 96 Q60 105 66 96 Z" fill="#1a2625"/>
+        <ellipse class="alba-mouth--talk" cx="60" cy="99" rx="3.6" ry="3" fill="#1a2625" stroke="none"/>
       </g>
     </g>
   </g>
@@ -447,7 +443,7 @@
     if (st.paused) return { text: 'Pausa merecida. Tô te esperando aqui.', mood: 'tired', needle: 0, dismissable: false };
     const cat = st.category;
     if (cat === 'distraction') return { text: `Dando uma pausa em ${friendly(st.live?.app) || 'outra coisa'}? Quando quiser, a gente volta.`, mood: 'worried', needle: -38, dismissable: false };
-    if (cat === 'focus' || cat === 'study') return { text: 'No foco. Tô contigo! 🧭', mood: 'happy', needle: 0, dismissable: false };
+    if (cat === 'focus' || cat === 'study') return { text: 'No foco, no compasso. Tô contigo!', mood: 'happy', needle: 0, dismissable: false };
     return { text: 'Acompanhando seu ritmo. Usa o PC normal que eu aprendo.', mood: 'neutral', needle: 10, dismissable: false };
   }
 
@@ -477,7 +473,7 @@
     bar.hidden = nums.focus + nums.distraction < 60;
 
     baseLine = baseFor(st);
-    // Recado importante fica 90s; depois a Alba volta a falar do momento atual
+    // Recado importante fica 90s; depois o Tico volta a falar do momento atual
     if (!current || Date.now() - current.at > 90000) {
       current = null;
       render(baseLine);
@@ -625,7 +621,7 @@
       const line = LINES[key];
       if (!line) return null;
       const vars = Object.assign({ user: userName(getState()), greet: greet() }, varsFromText(observed));
-      return { title: 'Alba · Compasso', text: fill(line.say[0], vars) };
+      return { title: 'Tico · Compasso', text: fill(line.say[0], vars) };
     },
     mount,
     setMode,
